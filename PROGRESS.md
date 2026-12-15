@@ -6,7 +6,7 @@
   - Modélisation Prisma + SQLite (`User`, `Deal`, `Vote`, `Comment`, `Favorite`) dans `prisma/schema.prisma`.
   - Génération de 8 visuels studio mode/sneakers/accessoires sur fond beige avec Gemini (Nano Banana) dans `public/deals/` (sans logos copiés).
   - Script de seed idempotent (`prisma/seed.ts`) avec 8 offres réalistes FR/EN réparties sur les 5 catégories (dont 1 deal expiré et les 5 paliers de température).
-  - Logique métier testée (`src/lib/deals.ts`, `src/lib/deals.test.ts`) : calcul automatique du `%` de réduction, formatage prix €, traduction du score en paliers emoji sans chiffres (`❄️`, `✨`, `🔥`, `🔥🔥`, `🔥🔥🔥`), temps restant et tri actifs d'abord.
+  - Logique métier testée (`src/lib/deals.ts`, `src/lib/deals.test.ts`) : calcul automatique du `%` de réduction, formatage prix €, traduction du score en indicateur circulaire emoji sans chiffres (`TemperatureOrb` : anneau de progression + `❄️` / `✨` / `🔥`), temps restant et tri actifs d'abord.
   - Page d'accueil (`src/app/page.tsx`) et carte deal (`src/components/deal-card.tsx`) : thème beige chaleureux, style Pinterest pensé pour comparer vite les prix.
 
 ## Reste à faire
@@ -22,7 +22,7 @@
 ## Choix techniques
 - **Prisma 6 (`6.19.3`)** : version stable choisie plutôt que `8.0.0-rc`, simple et sans boilerplate pour SQLite.
 - **Prix stockés en centimes (`Int`)** : évite les erreurs d'arrondi flottant sur les calculs de réduction et l'affichage `€`.
-- **Température friendly (Option A)** : score entier conservé en base pour le tri *Hot*, mais rendu uniquement par paliers emojis (`❄️`, `✨`, `🔥`, `🔥🔥`, `🔥🔥🔥`) côté UI, sans chiffre affiché.
+- **Température friendly en rond (`TemperatureOrb`)** : score entier conservé en base pour le tri *Hot*, mais rendu côté UI par un médaillon rond avec anneau de niveau progressif (1/3, 2/3, 100 % chaud terracotta, ou anneau froid glacier) autour d'un emoji unique (`🔥`, `✨`, `❄️`), sans aucun chiffre affiché.
 - **Séparation `src/lib/deals.ts` et `src/lib/deals-queries.ts`** : garde les composants serveur purs et facilite la réutilisation future pour les filtres et une éventuelle app mobile.
 
 ## Problèmes connus

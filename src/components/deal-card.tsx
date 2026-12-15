@@ -1,12 +1,12 @@
 import Image from "next/image";
 import { Clock } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { TemperatureOrb } from "@/components/temperature-orb";
 import {
   calculateDiscountPercent,
   formatPriceEur,
   getCategoryLabel,
   getExpirationInfo,
-  getTemperatureTier,
 } from "@/lib/deals";
 import { cn } from "@/lib/utils";
 
@@ -28,15 +28,7 @@ export function DealCard({ deal, now }: { deal: DealCardItem; now: Date }) {
     deal.originalPriceCents,
     deal.promoPriceCents
   );
-  const tier = getTemperatureTier(deal.temperature);
   const expiration = getExpirationInfo(deal.expiresAt, now);
-
-  const tierVariant =
-    tier.tone === "cold"
-      ? "cold"
-      : tier.tone === "neutral"
-        ? "neutral"
-        : "hot";
 
   return (
     <article
@@ -66,13 +58,7 @@ export function DealCard({ deal, now }: { deal: DealCardItem; now: Date }) {
             <span />
           )}
 
-          <Badge
-            variant={tierVariant}
-            title={tier.label}
-            aria-label={`Ressenti : ${tier.label}`}
-          >
-            {tier.emoji}
-          </Badge>
+          <TemperatureOrb score={deal.temperature} />
         </div>
       </div>
 

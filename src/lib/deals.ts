@@ -52,22 +52,23 @@ export interface TemperatureTier {
   emoji: string;
   label: string;
   tone: TemperatureTone;
+  fillRatio: number;
 }
 
 export function getTemperatureTier(score: number): TemperatureTier {
   if (score >= 25) {
-    return { emoji: "🔥🔥🔥", label: "Pépite", tone: "hot" };
+    return { emoji: "🔥", label: "Pépite", tone: "hot", fillRatio: 1 };
   }
   if (score >= 10) {
-    return { emoji: "🔥🔥", label: "Très chaud", tone: "warm" };
+    return { emoji: "🔥", label: "Très chaud", tone: "warm", fillRatio: 0.68 };
   }
   if (score >= 1) {
-    return { emoji: "🔥", label: "Chaud", tone: "mild" };
+    return { emoji: "🔥", label: "Chaud", tone: "mild", fillRatio: 0.35 };
   }
   if (score === 0) {
-    return { emoji: "✨", label: "Nouveau", tone: "neutral" };
+    return { emoji: "✨", label: "Nouveau", tone: "neutral", fillRatio: 0 };
   }
-  return { emoji: "❄️", label: "Froid", tone: "cold" };
+  return { emoji: "❄️", label: "Froid", tone: "cold", fillRatio: 0.65 };
 }
 
 export interface ExpirationInfo {

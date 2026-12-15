@@ -29,16 +29,32 @@ describe("formatPriceEur", () => {
 });
 
 describe("getTemperatureTier", () => {
-  it("renvoie uniquement des paliers emoji sans chiffres", () => {
+  it("renvoie un palier circulaire emoji sans chiffres selon l'intensité", () => {
     expect(getTemperatureTier(30)).toEqual({
-      emoji: "🔥🔥🔥",
+      emoji: "🔥",
       label: "Pépite",
       tone: "hot",
+      fillRatio: 1,
     });
-    expect(getTemperatureTier(12).emoji).toBe("🔥🔥");
-    expect(getTemperatureTier(3).emoji).toBe("🔥");
-    expect(getTemperatureTier(0).emoji).toBe("✨");
-    expect(getTemperatureTier(-2).emoji).toBe("❄️");
+    expect(getTemperatureTier(12)).toMatchObject({
+      emoji: "🔥",
+      tone: "warm",
+      fillRatio: 0.68,
+    });
+    expect(getTemperatureTier(3)).toMatchObject({
+      emoji: "🔥",
+      tone: "mild",
+      fillRatio: 0.35,
+    });
+    expect(getTemperatureTier(0)).toMatchObject({
+      emoji: "✨",
+      tone: "neutral",
+      fillRatio: 0,
+    });
+    expect(getTemperatureTier(-2)).toMatchObject({
+      emoji: "❄️",
+      tone: "cold",
+    });
   });
 });
 
