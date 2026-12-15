@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ExternalLink, User } from "lucide-react";
+import { CommentsSection } from "@/components/comments-section";
 import { CopyPromoCode } from "@/components/copy-promo-code";
 import { DealCard } from "@/components/deal-card";
 import { ExpirationBadge } from "@/components/expiration-badge";
@@ -37,7 +38,7 @@ export default async function DealDetailPage({
     notFound();
   }
 
-  const { deal, related, userVote, now } = result;
+  const { deal, related, userVote, comments, now } = result;
   const discount = calculateDiscountPercent(
     deal.originalPriceCents,
     deal.promoPriceCents
@@ -213,6 +214,13 @@ export default async function DealDetailPage({
           </div>
         </div>
       </article>
+
+      {/* Commentaires communautaires */}
+      <CommentsSection
+        dealId={deal.id}
+        initialComments={comments}
+        currentUserId={currentUser?.id ?? null}
+      />
 
       {/* Autres deals à comparer */}
       {related.length > 0 && (

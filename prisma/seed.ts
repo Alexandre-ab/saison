@@ -157,6 +157,39 @@ async function main() {
 
   await prisma.deal.createMany({ data: deals });
 
+  const firstDeal = await prisma.deal.findFirst({
+    where: { title: deals[0]!.title },
+    select: { id: true },
+  });
+  const secondDeal = await prisma.deal.findFirst({
+    where: { title: deals[1]!.title },
+    select: { id: true },
+  });
+
+  if (firstDeal) {
+    await prisma.comment.createMany({
+      data: [
+        {
+          dealId: firstDeal.id,
+          userId: alex.id,
+          body: "Taille normalement, pris en 42 et le code DRIP20 passe bien au panier.",
+        },
+      ],
+    });
+  }
+
+  if (secondDeal) {
+    await prisma.comment.createMany({
+      data: [
+        {
+          dealId: secondDeal.id,
+          userId: camille.id,
+          body: "Heavyweight fabric feels super clean, boxy fit so stick to your usual size.",
+        },
+      ],
+    });
+  }
+
   console.log(`Seed terminé : ${deals.length} deals insérés.`);
 }
 

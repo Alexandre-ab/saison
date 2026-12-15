@@ -44,7 +44,7 @@ export async function getDealDetail(id: string, currentUserId?: string) {
 
   if (!deal) return null;
 
-  const [relatedRaw, existingVote] = await Promise.all([
+  const [relatedRaw, existingVote, rawComments] = await Promise.all([
     prisma.deal.findMany({
       where: {
         id: { not: deal.id },
@@ -60,6 +60,16 @@ export async function getDealDetail(id: string, currentUserId?: string) {
           select: { value: true },
         })
       : Promise.resolve(null),
+    prisma.comment.findMany({
+      where: { dealId: deal.id },
+      orderBy: { createdAt: "desc" },
+      select: {
+        id: true,
+        body: true,
+        createdAt: true,
+        user: { select: { id: true, name: true } },
+      },
+    }),
   ]);
 
   const userVote: VoteValue | null =
@@ -67,10 +77,17 @@ export async function getDealDetail(id: string, currentUserId?: string) {
       ? existingVote.value
       : null;
 
+  const comments = rawComments.map((item) => ({
+    id: item.id,
+    body: item.body,
+    createdAt: item.createdAt.toISOString(),
+    author: item.user,
+  }));
+
   // Privilégie la même catégorie tout en complétant jusqu'à 4 offres à comparer
   const sameCategory = relatedRaw.filter((d) => d.category === deal.category);
   const others = relatedRaw.filter((d) => d.category !== deal.category);
   const related = [...sameCategory, ...others].slice(0, 4);
 
-  return { deal, related, userVote, now };
+  return { deal, related, userVote, comments, now };
 }

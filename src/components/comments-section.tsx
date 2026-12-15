@@ -1,0 +1,189 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import Link from "next/link";
+import { MessageCircle, Trash2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { formatShortDate } from "@/lib/deals";
+
+export interface CommentItem {
+  id: string;
+  body: string;
+  createdAt: string;
+  author: {
+    id: string;
+    name: string;
+  };
+}
+
+interface CommentsSectionProps {
+  dealId: string;
+  initialComments: CommentItem[];
+  currentUserId: string | null;
+}
+
+export function CommentsSection({
+  dealId,
+  initialComments,
+  currentUserId,
+}: CommentsSectionProps) {
+  const [comments, setComments] = useState<CommentItem[]>(initialComments);
+  const [body, setBody] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!body.trim() || submitting) return;
+
+    setSubmitting(true);
+    setError(null);
+
+    try {
+      const res = await fetch(`/api/deals/${dealId}/comments`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ body }),
+      });
+
+      const data = (await res.json()) as { comment?: CommentItem; error?: string };
+      if (!res.ok || !data.comment) {
+        setError(data.error ?? "Impossible d'ajouter le commentaire.");
+        return;
+      }
+
+      setComments((prev) => [data.comment!, ...prev]);
+      setBody("");
+    } catch {
+      setError("Erreur réseau. Réessaie.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleDelete(commentId: string) {
+    if (deletingId) return;
+    setDeletingId(commentId);
+    setError(null);
+
+    try {
+      const res = await fetch(`/api/comments/${commentId}`, { method: "DELETE" });
+      if (!res.ok) {
+        const data = (await res.json()) as { error?: string };
+        setError(data.error ?? "Impossible de supprimer ce commentaire.");
+        return;
+      }
+      setComments((prev) => prev.filter((item) => item.id !== commentId));
+    } catch {
+      setError("Erreur réseau. Réessaie.");
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
+  return (
+    <section
+      aria-label="Commentaires"
+      className="space-y-5 rounded-3xl border border-border bg-surface p-6 sm:p-8"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="flex items-center gap-2 text-lg font-bold tracking-tight">
+          <MessageCircle className="h-4 w-4 text-muted" strokeWidth={1.75} />
+          Commentaires
+        </h2>
+        <span className="rounded-full bg-surface-muted px-2.5 py-0.5 text-xs font-medium text-muted">
+          {comments.length}
+        </span>
+      </div>
+
+      {currentUserId ? (
+        <form onSubmit={handleSubmit} className="space-y-3">
+          <textarea
+            value={body}
+            onChange={(e) => setBody(e.target.value)}
+            rows={3}
+            minLength={2}
+            maxLength={600}
+            required
+            placeholder="Partage un avis taille, qualité ou disponibilité..."
+            className="w-full resize-none rounded-2xl border border-border bg-background px-4 py-3 text-sm text-foreground placeholder:text-muted/70 transition-colors focus-visible:border-foreground/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/15"
+          />
+
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-[11px] text-muted">{body.length} / 600</span>
+            <Button type="submit" size="sm" disabled={submitting || body.trim().length < 2}>
+              {submitting ? "Envoi..." : "Commenter"}
+            </Button>
+          </div>
+        </form>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-background px-4 py-3 text-xs text-muted">
+          <span>Connecte-toi pour poser une question ou donner ton avis taille.</span>
+          <Link
+            href={`/login?callbackUrl=${encodeURIComponent(`/deals/${dealId}`)}`}
+            className="font-semibold text-foreground underline underline-offset-4"
+          >
+            Se connecter
+          </Link>
+        </div>
+      )}
+
+      {error && (
+        <p role="alert" className="text-xs font-medium text-hot">
+          {error}
+        </p>
+      )}
+
+      {comments.length === 0 ? (
+        <p className="py-4 text-center text-sm text-muted">
+          Aucun commentaire pour l&apos;instant — sois le premier à donner ton avis.
+        </p>
+      ) : (
+        <ul className="divide-y divide-border/70">
+          {comments.map((comment) => {
+            const isOwner = currentUserId === comment.author.id;
+            const initial = comment.author.name.charAt(0).toUpperCase();
+
+            return (
+              <li key={comment.id} className="py-4 first:pt-2 last:pb-0">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-surface-muted text-xs font-semibold text-foreground">
+                      {initial}
+                    </span>
+                    <div>
+                      <p className="text-xs font-semibold text-foreground">
+                        {comment.author.name}
+                      </p>
+                      <p className="text-[11px] text-muted">
+                        {formatShortDate(new Date(comment.createdAt))}
+                      </p>
+                    </div>
+                  </div>
+
+                  {isOwner && (
+                    <button
+                      type="button"
+                      disabled={deletingId === comment.id}
+                      onClick={() => handleDelete(comment.id)}
+                      aria-label="Supprimer mon commentaire"
+                      title="Supprimer"
+                      className="rounded-full p-1.5 text-muted transition-colors hover:bg-surface-muted hover:text-hot disabled:opacity-50 cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    </button>
+                  )}
+                </div>
+
+                <p className="mt-2.5 whitespace-pre-line pl-9 text-sm leading-relaxed text-foreground/90">
+                  {comment.body}
+                </p>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}

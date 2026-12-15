@@ -17,9 +17,12 @@
   - Endpoint protégé `POST /api/deals/[id]/vote` (`src/app/api/deals/[id]/vote/route.ts`) avec transaction Prisma + contrôle optimiste (`deleteMany`/`updateMany` conditionné sur la valeur précédente) empêchant toute dérive de score sous double-clic concurrent, blocage sur offres expirées.
   - Composant `VoteControls` (`src/components/vote-controls.tsx`) intégré sur `/deals/[id]` : boutons **Chaud / Froid** avec micro-animation, garde `useRef`, `aria-busy`, redirection `/login` si déconnecté, toujours **sans aucun chiffre affiché** (uniquement le médaillon circulaire `TemperatureOrb` + label friendly).
   - Revue hybride Codex appliquée (garde synchrone `useRef`, `count === 1` atomique sur update/delete, `aria-busy` et resync sur `409`).
+- **Étape 7 — Commentaires communautaires**
+  - Validation Zod (`src/lib/comment-schemas.ts`, `src/lib/comment-schemas.test.ts`).
+  - Routes protégées `POST /api/deals/[id]/comments` et `DELETE /api/comments/[commentId]` (contrôle atomique d'appartenance empêchant toute suppression par un tiers).
+  - Composant `CommentsSection` (`src/components/comments-section.tsx`) intégré sur `/deals/[id]` avec compteur, formulaire connecté, suppression de ses propres commentaires et exemples FR/EN dans le seed.
 
 ## Reste à faire
-- **Étape 7** : Commentaires communautaires sur la page détail.
 - **Étape 8** : Tri (Hot / Nouveaux / Expire bientôt), filtres combinables (catégorie, marque, taille, prix, recherche) synchronisés dans l'URL.
 - **Étape 9** : Favoris, page Profil (`/profile`) et finitions qualité/tests V1.
 
