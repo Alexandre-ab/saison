@@ -10,18 +10,17 @@
 - **Étape 2 — Identité visuelle beige chaleureux, mode sombre chaud & ergonomie comparateur mobile-first**
   - Composants réutilisables : `Button`, `SiteHeader`, `SiteFooter`, `ThemeToggle`, `ExpirationBadge` et `CategoryPills`.
   - Bascule thème clair beige chaleureux (par défaut) / mode sombre chaud sans flash (`localStorage` + `@custom-variant dark`).
-  - Grille mobile-first 2 colonnes dès le mobile, badge `Code` et alerte terracotta `< 24 h`.
-  - Navigation catégories via URL (`/?category=...`) validée Zod, repliée en bouton compact dépliable sur mobile.
+  - Grille mobile-first 2 colonnes dès le mobile, badge `Code`, alerte terracotta `< 24 h`, catégories repliables sur mobile.
 - **Étape 3 — Authentification et comptes utilisateurs (Auth.js v5)**
-  - Installation et configuration Auth.js v5 (`next-auth@5.0.0-beta.32`) dans `src/auth.ts` et `src/app/api/auth/[...nextauth]/route.ts` (session JWT, provider Credentials).
-  - Hachage sécurisé natif `scrypt` + sel aléatoire + comparaison temps constant (`src/lib/password.ts`).
-  - Validation Zod serveur (`src/lib/auth-schemas.ts`) et endpoint d'inscription `POST /api/auth/register` (`409` sur email déjà pris, ne renvoie jamais le hash).
-  - Helpers de protection (`getCurrentUser`, `requireUserForPage`) dans `src/lib/auth-helpers.ts`, prêts pour les routes protégées.
-  - Pages `/login` et `/register` + composant réutilisable `Input` et `AuthForm`, état connecté/déconnecté dans `SiteHeader` (avec déconnexion via Server Action).
-  - Comptes de démo seedés avec mot de passe haché (`camille@dripdeals.local` / `dripdeals123`) et tests unitaires ajoutés (`src/lib/auth.test.ts`).
+  - Configuration Auth.js v5 (`next-auth@5.0.0-beta.32`, JWT + Credentials), hachage `scrypt` natif, validation Zod serveur, `POST /api/auth/register`, pages `/login` et `/register`, header connecté/déconnecté.
+- **Étape 4 — Page détail d'un deal (`/deals/[id]`)**
+  - Cartes du fil cliquables vers `/deals/[id]` (`src/components/deal-card.tsx`).
+  - Page détail éditoriale 2 colonnes (`src/app/deals/[id]/page.tsx`) + page 404 dédiée (`not-found.tsx`) : grande photo 3:4, prix promo/barré/économie estimée, médaillon de température + ressenti sans chiffres, tailles disponibles, auteur et date de publication, gestion grisée + bandeau sur deals expirés.
+  - Bouton **« Voir le deal »** sécurisé (`target="_blank" rel="noopener noreferrer"` + validation `http/https` via `getSafeExternalUrl`).
+  - Copie du **code promo en un clic** avec confirmation visuelle (`src/components/copy-promo-code.tsx`).
+  - Section **« Autres deals à comparer »** (4 offres actives, même catégorie prioritaire) pour naviguer vite entre annonces.
 
 ## Reste à faire
-- **Étape 4** : Page détail d'un deal (`/deals/[id]`), bouton externe sécurisé, copie du code promo en un clic.
 - **Étape 5** : Publication d'un deal (`/deals/new`) avec sélecteur de tailles par catégorie et upload d'image sécurisé.
 - **Étape 6** : Votes Chaud (🔥) / Froid (❄️) avec 1 vote par utilisateur/deal et micro-animations.
 - **Étape 7** : Commentaires communautaires sur la page détail.
@@ -29,10 +28,9 @@
 - **Étape 9** : Favoris, page Profil (`/profile`) et finitions qualité/tests V1.
 
 ## Choix techniques
-- **Auth.js v5 (`next-auth@5.0.0-beta.32`)** : compatible nativement Next.js 16 + React 19, API App Router épurée (`auth()`, `signIn()`, `signOut()`).
-- **Hachage `node:crypto` `scryptSync`** : standard cryptographique solide, zéro dépendance native supplémentaire.
-- **Protection contre les open redirects** : `getSafeCallbackUrl()` n'accepte que des chemins internes relatifs.
-- **Prisma 6 (`6.19.3`)**, prix en centimes (`Int`), température circulaire éditoriale sans chiffres (`TemperatureOrb`).
+- **Validation stricte des liens externes (`getSafeExternalUrl`)** : n'autorise que `http:` et `https:`, empêchant toute injection `javascript:` ou schéma non sûr, systématiquement accompagnée de `rel="noopener noreferrer"`.
+- **Requête dédiée `getDealDetail`** : factorise le `select` de carte et précharge 4 offres similaires actives pour maintenir une navigation fluide façon comparateur.
+- **Auth.js v5 + `scryptSync`**, **Prisma 6**, prix en centimes (`Int`), indicateur circulaire éditorial sans chiffres (`TemperatureOrb`).
 
 ## Problèmes connus
-- La page `/profile` et les actions réservées aux membres (publier, voter, commenter, favoris) seront ajoutées aux étapes 5 à 9.
+- Les votes interactifs, commentaires, publication de deal et favoris arrivent aux étapes 5 à 9.

@@ -3,6 +3,7 @@ import {
   calculateDiscountPercent,
   formatPriceEur,
   getExpirationInfo,
+  getSafeExternalUrl,
   getTemperatureTier,
   parseCategoryFilter,
   parseSizes,
@@ -127,5 +128,18 @@ describe("sortDealsActiveFirst", () => {
       "active-low",
       "expired-hot",
     ]);
+  });
+});
+
+describe("getSafeExternalUrl", () => {
+  it("n'autorise que les URLs http et https valides", () => {
+    expect(getSafeExternalUrl("https://shop.example.com/item")).toBe(
+      "https://shop.example.com/item"
+    );
+    expect(getSafeExternalUrl("http://shop.example.com")).toBe(
+      "http://shop.example.com/"
+    );
+    expect(getSafeExternalUrl("javascript:alert(1)")).toBeNull();
+    expect(getSafeExternalUrl("not-a-url")).toBeNull();
   });
 });

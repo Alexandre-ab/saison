@@ -1,4 +1,5 @@
 import Image from "next/image";
+import Link from "next/link";
 import { Tag } from "lucide-react";
 import { ExpirationBadge } from "@/components/expiration-badge";
 import { TemperatureOrb } from "@/components/temperature-orb";
@@ -33,9 +34,10 @@ export function DealCard({ deal, now }: { deal: DealCardItem; now: Date }) {
   const expiration = getExpirationInfo(deal.expiresAt, now);
 
   return (
-    <article
+    <Link
+      href={`/deals/${deal.id}`}
       className={cn(
-        "group flex flex-col overflow-hidden rounded-2xl border border-border bg-surface transition-all duration-200 hover:-translate-y-0.5 hover:border-foreground/20 hover:shadow-[0_8px_24px_rgba(30,26,22,0.06)]",
+        "group flex flex-col overflow-hidden rounded-2xl border border-border bg-surface transition-all duration-200 hover:-translate-y-0.5 hover:border-foreground/20 hover:shadow-[0_8px_24px_rgba(30,26,22,0.06)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/30",
         expiration.isExpired && "opacity-60"
       )}
     >
@@ -102,6 +104,6 @@ export function DealCard({ deal, now }: { deal: DealCardItem; now: Date }) {
           </div>
         </div>
       </div>
-    </article>
+    </Link>
   );
 }
