@@ -11,7 +11,7 @@
   - Composants réutilisables : `Button` (`src/components/ui/button.tsx`), `SiteHeader`, `SiteFooter`, `ThemeToggle`, `ExpirationBadge` et `CategoryPills`.
   - Bascule thème clair beige chaleureux (par défaut) / mode sombre chaud (charbon/taupe) sans flash au chargement (`localStorage` + `@custom-variant dark`).
   - Grille mobile-first façon Pinterest + comparateur rapide : **2 colonnes dès le mobile**, 3 sur tablette, 4 sur desktop, mise en avant des prix, badge discret `Code` lorsqu'un code promo existe, alerte terracotta quand une offre expire dans moins de 24 h.
-  - Navigation rapide par catégories via URL (`/?category=...`) validée côté serveur par Zod (`parseCategoryFilter`).
+  - Navigation rapide par catégories via URL (`/?category=...`) validée côté serveur par Zod (`parseCategoryFilter`), repliée en bouton compact dépliable sur mobile (`< 640px`) et affichée en barre directe sur tablette/desktop.
 
 ## Reste à faire
 - **Étape 3** : Authentification et comptes utilisateurs (Auth.js + inscription/connexion + protection des routes).
