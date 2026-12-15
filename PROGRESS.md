@@ -2,7 +2,12 @@
 
 ## Fait — V1 complète (9 / 9 étapes)
 - **Identité** : Projet renommé **Saison** (monogramme `S`, métadonnées, header/footer, seed `camille@saison.local` / `saison123`, code `SAISON20`).
-- **Micro-animations barre de tri & filtres** : pilule coulissante fluide (`320ms cubic-bezier`) sur le sélecteur **Hot / Nouveaux / Expire bientôt** + ouverture/fermeture en accordéon fluide sur le panneau **Filtres** et le menu catégories mobile.
+- **Passe `design-ui` (audit Claude Opus 5.5 appliqué)** :
+  - Création de `DESIGN.md` (direction éditoriale, palette AA, signature `TemperatureOrb`, règles mobile/motion).
+  - **Mobile-first** : champs/selects/textarea en `16px` sur mobile (`text-base sm:text-sm`, zéro zoom iOS), cibles tactiles ≥ 44 px, header compact sans débordement à 320 px, barre CTA « Voir le deal » collante en bas sur mobile (`env(safe-area-inset-bottom)`) sur `/deals/[id]`.
+  - **États de chargement** : skeletons `loading.tsx` zéro-CLS sur `/`, `/deals/[id]` et `/profile` + retours `aria-live="polite"` (favori, copie, suppression).
+  - **Accessibilité & WCAG AA** : `color-scheme: light/dark`, contrastes renforcés (`--hot: #A94B2D`, `--cold: #4D6C80`, `--input-border`), `<label>` commentaire, `<fieldset><legend>` + `aria-pressed` dans `NewDealForm`, `focus-within` upload photo, focus visibles nets, lien unique par carte (`after:inset-0`), `headingLevel="h3"` sur offres similaires, `role="img"` sur `TemperatureOrb`, `aria-current="page"` sur onglets, texte contrasté conservé sur cartes expirées, UI 100 % FR (« Tendances », « Anglais »).
+  - **Motion propre** : `@media (prefers-reduced-motion: reduce)`, pilule de tri 100 % GPU (`clip-path`), panneaux animés uniquement sur `transform`/`opacity` (`animate-panel-in`) avec fermeture `Escape` + retour de focus.
 - **Étape 1 — Socle technique + fil de deals (seed FR/EN + visuels Nano Banana)**
   - Next.js 16 (App Router, TypeScript strict), Tailwind CSS v4, composants shadcn/ui (`Badge`, `Button`, `Input`), Prisma 6 + SQLite, Zod, Vitest, ESLint.
   - Schéma complet (`User`, `Deal`, `Vote`, `Comment`, `Favorite`), 8 visuels studio Gemini (Nano Banana) dans `public/deals/`, seed idempotent FR/EN.

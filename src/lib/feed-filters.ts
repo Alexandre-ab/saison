@@ -6,7 +6,7 @@ import {
 } from "@/lib/deals";
 
 export const SORT_OPTIONS = [
-  { value: "hot", label: "Hot" },
+  { value: "hot", label: "Tendances" },
   { value: "new", label: "Nouveaux" },
   { value: "expiring", label: "Expire bientôt" },
 ] as const;

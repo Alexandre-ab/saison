@@ -99,13 +99,13 @@ export function VoteControls({
               aria-pressed={userVote === -1}
               aria-label="Voter froid"
               className={cn(
-                "inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium transition-all duration-150 active:scale-95 disabled:opacity-50 cursor-pointer",
+                "inline-flex h-11 items-center gap-1.5 rounded-full border px-4 text-xs font-medium transition-[background-color,color,border-color,transform] duration-150 ease-out active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/60 focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-50 cursor-pointer sm:h-9 sm:px-3.5",
                 userVote === -1
-                  ? "border-cold/50 bg-cold/15 text-cold"
-                  : "border-border bg-surface text-muted hover:border-cold/40 hover:text-cold"
+                  ? "border-cold bg-cold text-surface"
+                  : "border-input-border bg-surface text-foreground hover:border-cold hover:text-cold"
               )}
             >
-              <Snowflake className="h-3.5 w-3.5" strokeWidth={1.75} />
+              <Snowflake className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
               <span>Froid</span>
             </button>
 
@@ -116,16 +116,17 @@ export function VoteControls({
               aria-pressed={userVote === 1}
               aria-label="Voter chaud"
               className={cn(
-                "inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium transition-all duration-150 active:scale-95 disabled:opacity-50 cursor-pointer",
+                "inline-flex h-11 items-center gap-1.5 rounded-full border px-4 text-xs font-medium transition-[background-color,color,border-color,transform] duration-150 ease-out active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/60 focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-50 cursor-pointer sm:h-9 sm:px-3.5",
                 userVote === 1
-                  ? "border-hot/50 bg-hot/15 text-hot"
-                  : "border-border bg-surface text-muted hover:border-hot/40 hover:text-hot"
+                  ? "border-hot bg-hot text-surface"
+                  : "border-input-border bg-surface text-foreground hover:border-hot hover:text-hot"
               )}
             >
               <Flame
                 className="h-3.5 w-3.5"
                 strokeWidth={1.75}
                 fill={userVote === 1 ? "currentColor" : "none"}
+                aria-hidden="true"
               />
               <span>Chaud</span>
             </button>

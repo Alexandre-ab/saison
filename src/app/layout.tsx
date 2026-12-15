@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
@@ -14,6 +14,13 @@ export const metadata: Metadata = {
   title: "Saison — Bons plans mode & sneakers",
   description:
     "La communauté pour dénicher et comparer les meilleurs bons plans mode, sneakers, streetwear et luxe.",
+};
+
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f6f1ea" },
+    { media: "(prefers-color-scheme: dark)", color: "#161411" },
+  ],
 };
 
 const themeInitScript = `

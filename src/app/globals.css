@@ -3,23 +3,27 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
+  color-scheme: light;
   --background: #f6f1ea;
   --surface: #fffdf9;
   --surface-muted: #efe8dd;
   --foreground: #1e1a16;
   --muted: #6f655a;
   --border: #e5ddd1;
-  --hot: #b85636;
-  --cold: #5a7b8f;
+  --input-border: #c9bfb1;
+  --hot: #a94b2d;
+  --cold: #4d6c80;
 }
 
 .dark {
+  color-scheme: dark;
   --background: #161411;
   --surface: #1f1c18;
   --surface-muted: #2a2520;
   --foreground: #f4efe7;
   --muted: #a89e91;
   --border: #332e28;
+  --input-border: #4a433b;
   --hot: #d97a58;
   --cold: #7fa2b8;
 }
@@ -31,6 +35,7 @@
   --color-foreground: var(--foreground);
   --color-muted: var(--muted);
   --color-border: var(--border);
+  --color-input-border: var(--input-border);
   --color-hot: var(--hot);
   --color-cold: var(--cold);
   --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
@@ -44,4 +49,39 @@ body {
   transition:
     background-color 180ms ease,
     color 180ms ease;
+}
+
+button,
+a,
+input,
+select,
+textarea {
+  touch-action: manipulation;
+}
+
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-panel-in {
+  animation: panel-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  transform-origin: top center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

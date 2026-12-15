@@ -32,6 +32,7 @@ interface DealCardProps {
   now: Date;
   isFavorited?: boolean;
   isAuthenticated?: boolean;
+  headingLevel?: "h2" | "h3";
 }
 
 export function DealCard({
@@ -39,37 +40,28 @@ export function DealCard({
   now,
   isFavorited = false,
   isAuthenticated = false,
+  headingLevel = "h2",
 }: DealCardProps) {
   const discount = calculateDiscountPercent(
     deal.originalPriceCents,
     deal.promoPriceCents
   );
   const expiration = getExpirationInfo(deal.expiresAt, now);
+  const Heading = headingLevel;
 
   return (
-    <article
-      className={cn(
-        "group relative flex flex-col overflow-hidden rounded-2xl border border-border bg-surface transition-all duration-200 hover:-translate-y-0.5 hover:border-foreground/20 hover:shadow-[0_8px_24px_rgba(30,26,22,0.06)]",
-        expiration.isExpired && "opacity-60"
-      )}
-    >
+    <article className="group relative flex flex-col overflow-hidden rounded-2xl border border-border bg-surface transition-[transform,box-shadow,border-color] duration-150 ease-out hover:-translate-y-0.5 hover:border-foreground/20 hover:shadow-[0_8px_24px_rgba(30,26,22,0.06)] focus-within:ring-2 focus-within:ring-foreground/60 focus-within:ring-offset-2 focus-within:ring-offset-background motion-reduce:transform-none">
       <div className="relative aspect-[3/4] w-full overflow-hidden bg-surface-muted">
-        <Link
-          href={`/deals/${deal.id}`}
-          aria-label={`Voir le deal ${deal.brand} ${deal.title}`}
-          className="block h-full w-full"
-        >
-          <Image
-            src={deal.imageUrl}
-            alt={`${deal.brand} — ${deal.title}`}
-            fill
-            sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
-            className={cn(
-              "object-cover transition-transform duration-300 group-hover:scale-[1.03]",
-              expiration.isExpired && "grayscale"
-            )}
-          />
-        </Link>
+        <Image
+          src={deal.imageUrl}
+          alt={`${deal.brand} — ${deal.title}`}
+          fill
+          sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+          className={cn(
+            "object-cover transition-transform duration-250 ease-out group-hover:scale-[1.03] motion-reduce:transform-none",
+            expiration.isExpired && "opacity-55 grayscale"
+          )}
+        />
 
         <div className="pointer-events-none absolute inset-x-2.5 top-2.5 flex items-center justify-between gap-2 sm:inset-x-3 sm:top-3">
           {expiration.isExpired ? (
@@ -92,11 +84,8 @@ export function DealCard({
         />
       </div>
 
-      <Link
-        href={`/deals/${deal.id}`}
-        className="flex flex-1 flex-col justify-between gap-2.5 p-3 sm:gap-3 sm:p-4"
-      >
-        <div className="space-y-1">
+      <div className="flex flex-1 flex-col justify-between gap-2.5 p-3 sm:gap-3 sm:p-4">
+        <div className="min-w-0 space-y-1">
           <div className="flex items-center justify-between gap-2 text-[10px] font-medium uppercase tracking-wider text-muted sm:text-[11px]">
             <span className="truncate">{deal.brand}</span>
             <span className="hidden shrink-0 sm:inline">
@@ -104,9 +93,14 @@ export function DealCard({
             </span>
           </div>
 
-          <h2 className="line-clamp-2 text-[13px] font-semibold leading-snug text-foreground sm:text-sm">
-            {deal.title}
-          </h2>
+          <Heading className="line-clamp-2 break-words text-[13px] font-semibold leading-snug text-foreground sm:text-sm">
+            <Link
+              href={`/deals/${deal.id}`}
+              className="after:absolute after:inset-0 focus:outline-none"
+            >
+              {deal.title}
+            </Link>
+          </Heading>
         </div>
 
         <div className="space-y-2 pt-0.5">
@@ -126,13 +120,13 @@ export function DealCard({
 
             {deal.promoCode && !expiration.isExpired && (
               <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-surface-muted px-2 py-0.5 text-[10px] font-medium text-foreground">
-                <Tag className="h-2.5 w-2.5" strokeWidth={2} />
+                <Tag className="h-2.5 w-2.5" strokeWidth={2} aria-hidden="true" />
                 Code
               </span>
             )}
           </div>
         </div>
-      </Link>
+      </div>
     </article>
   );
 }

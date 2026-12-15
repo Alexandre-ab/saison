@@ -28,7 +28,7 @@ export default async function ProfilePage({
     <div className="space-y-8">
       {/* Carte profil */}
       <section className="flex flex-col justify-between gap-5 rounded-3xl border border-border bg-surface p-6 sm:flex-row sm:items-center sm:p-8">
-        <div className="flex items-center gap-4">
+        <div className="flex min-w-0 items-center gap-4">
           <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-surface-muted text-xl font-bold text-foreground">
             {initial}
           </span>
@@ -47,41 +47,43 @@ export default async function ProfilePage({
             "self-start sm:self-auto"
           )}
         >
-          <Plus className="h-4 w-4" strokeWidth={2} />
-          Publier un deal
+          <Plus className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+          Publier un bon plan
         </Link>
       </section>
 
-      {/* Onglets Deals publiés / Favoris */}
-      <nav aria-label="Sections du profil" className="flex items-center gap-2">
+      {/* Onglets Bons plans publiés / Favoris */}
+      <nav aria-label="Sections du profil" className="flex flex-wrap items-center gap-2">
         <Link
           href="/profile?tab=posted"
+          aria-current={activeTab === "posted" ? "page" : undefined}
           className={cn(
-            "inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-medium transition-colors",
+            "inline-flex min-h-11 items-center gap-2 rounded-full border px-4 text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/60 focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:min-h-9",
             activeTab === "posted"
               ? "border-foreground bg-foreground text-surface"
-              : "border-border bg-surface text-muted hover:text-foreground"
+              : "border-input-border bg-surface text-muted hover:text-foreground"
           )}
         >
-          <Sparkles className="h-3.5 w-3.5" strokeWidth={1.75} />
-          <span>Mes deals publiés</span>
-          <span className="rounded-full bg-current/15 px-1.5 py-0.2 text-[11px]">
+          <Sparkles className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+          <span>Mes bons plans</span>
+          <span className="rounded-full bg-current/15 px-1.5 py-0.5 text-[11px] leading-none">
             {postedDeals.length}
           </span>
         </Link>
 
         <Link
           href="/profile?tab=favorites"
+          aria-current={activeTab === "favorites" ? "page" : undefined}
           className={cn(
-            "inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-medium transition-colors",
+            "inline-flex min-h-11 items-center gap-2 rounded-full border px-4 text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/60 focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:min-h-9",
             activeTab === "favorites"
               ? "border-foreground bg-foreground text-surface"
-              : "border-border bg-surface text-muted hover:text-foreground"
+              : "border-input-border bg-surface text-muted hover:text-foreground"
           )}
         >
-          <Bookmark className="h-3.5 w-3.5" strokeWidth={1.75} />
+          <Bookmark className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
           <span>Mes favoris</span>
-          <span className="rounded-full bg-current/15 px-1.5 py-0.2 text-[11px]">
+          <span className="rounded-full bg-current/15 px-1.5 py-0.5 text-[11px] leading-none">
             {favoriteDeals.length}
           </span>
         </Link>
@@ -98,7 +100,7 @@ export default async function ProfilePage({
               href="/deals/new"
               className={cn(buttonVariants({ variant: "primary", size: "sm" }), "mt-4")}
             >
-              Partager mon premier deal
+              Partager mon premier bon plan
             </Link>
           </div>
         ) : (
@@ -112,7 +114,7 @@ export default async function ProfilePage({
                   isAuthenticated
                 />
                 <div className="flex justify-end">
-                  <DeleteDealButton dealId={deal.id} />
+                  <DeleteDealButton dealId={deal.id} compact />
                 </div>
               </div>
             ))}
@@ -122,13 +124,13 @@ export default async function ProfilePage({
         <div className="rounded-3xl border border-border bg-surface p-10 text-center">
           <p className="text-sm text-muted">
             Aucun favori enregistré pour l&apos;instant. Clique sur l&apos;icône
-            signet d&apos;un deal pour le garder de côté.
+            signet d&apos;une offre pour la garder de côté.
           </p>
           <Link
             href="/"
             className={cn(buttonVariants({ variant: "outline", size: "sm" }), "mt-4")}
           >
-            Explorer les deals
+            Explorer les bons plans
           </Link>
         </div>
       ) : (

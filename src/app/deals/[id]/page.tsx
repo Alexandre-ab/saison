@@ -53,14 +53,14 @@ export default async function DealDetailPage({
   const isOwner = currentUser?.id === deal.author.id;
 
   return (
-    <div className="space-y-10 sm:space-y-12">
+    <div className="space-y-10 pb-24 sm:space-y-12 lg:pb-0">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
           href="/"
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-muted transition-colors hover:text-foreground"
+          className="inline-flex min-h-10 items-center gap-1.5 rounded-full pr-2 text-xs font-medium text-muted transition-colors duration-150 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/60 sm:min-h-8"
         >
-          <ArrowLeft className="h-4 w-4" strokeWidth={1.75} />
-          Retour aux deals
+          <ArrowLeft className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+          Retour aux bons plans
         </Link>
 
         <div className="flex items-center gap-2">
@@ -77,12 +77,7 @@ export default async function DealDetailPage({
       <article className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-10">
         {/* Grande photo produit */}
         <div className="lg:col-span-6">
-          <div
-            className={cn(
-              "relative aspect-[3/4] w-full overflow-hidden rounded-3xl border border-border bg-surface-muted",
-              expiration.isExpired && "opacity-75"
-            )}
-          >
+          <div className="relative aspect-[3/4] w-full overflow-hidden rounded-3xl border border-border bg-surface-muted">
             <Image
               src={deal.imageUrl}
               alt={`${deal.brand} — ${deal.title}`}
@@ -91,7 +86,7 @@ export default async function DealDetailPage({
               sizes="(max-width: 1024px) 100vw, 50vw"
               className={cn(
                 "object-cover",
-                expiration.isExpired && "grayscale"
+                expiration.isExpired && "opacity-60 grayscale"
               )}
             />
 
@@ -110,31 +105,31 @@ export default async function DealDetailPage({
         </div>
 
         {/* Panneau infos & actions */}
-        <div className="flex flex-col justify-between gap-6 lg:col-span-6">
+        <div className="lg:col-span-6">
           <div className="space-y-6 rounded-3xl border border-border bg-surface p-6 sm:p-8">
             {expiration.isExpired && (
-              <div className="rounded-xl border border-border bg-surface-muted px-4 py-2.5 text-xs font-medium text-muted">
+              <div className="rounded-xl border border-border bg-surface-muted px-4 py-2.5 text-xs font-medium text-foreground">
                 Cette offre est expirée — le prix ou le stock peut avoir changé chez le marchand.
               </div>
             )}
 
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2 text-xs font-medium uppercase tracking-wider text-muted">
-                <span>{deal.brand}</span>
-                <div className="flex items-center gap-1.5">
+                <span className="truncate">{deal.brand}</span>
+                <div className="flex shrink-0 items-center gap-1.5">
                   <Link
                     href={`/?category=${deal.category}`}
-                    className="rounded-full bg-surface-muted px-2.5 py-0.5 text-[10px] hover:text-foreground"
+                    className="inline-flex min-h-8 items-center rounded-full bg-surface-muted px-3 text-[11px] font-medium text-foreground transition-colors hover:bg-border/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/60"
                   >
                     {getCategoryLabel(deal.category)}
                   </Link>
-                  <span className="rounded-full bg-surface-muted px-2 py-0.5 text-[10px]">
+                  <span className="rounded-full bg-surface-muted px-2 py-1 text-[10px] font-semibold text-muted">
                     {deal.language.toUpperCase()}
                   </span>
                 </div>
               </div>
 
-              <h1 className="text-2xl font-bold leading-tight tracking-tight sm:text-3xl">
+              <h1 className="break-words text-2xl font-bold leading-tight tracking-tight sm:text-3xl">
                 {deal.title}
               </h1>
             </div>
@@ -209,13 +204,13 @@ export default async function DealDetailPage({
                   {expiration.isExpired
                     ? "Offre expirée — voir la boutique"
                     : "Voir le deal"}
-                  <ExternalLink className="h-4 w-4" strokeWidth={1.75} />
+                  <ExternalLink className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                 </a>
               )}
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-1 text-xs text-muted">
                 <span className="inline-flex items-center gap-1.5">
-                  <User className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  <User className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                   Partagé par{" "}
                   <strong className="font-medium text-foreground">
                     {deal.author.name}
@@ -237,11 +232,11 @@ export default async function DealDetailPage({
         currentUserId={currentUser?.id ?? null}
       />
 
-      {/* Autres deals à comparer */}
+      {/* Autres bons plans à comparer */}
       {related.length > 0 && (
         <section className="space-y-4">
           <h2 className="text-lg font-bold tracking-tight">
-            Autres deals à comparer
+            Autres bons plans à comparer
           </h2>
           <div className="grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-4">
             {related.map((item) => (
@@ -249,12 +244,52 @@ export default async function DealDetailPage({
                 key={item.id}
                 deal={item}
                 now={now}
+                headingLevel="h3"
                 isFavorited={favoriteIds.has(item.id)}
                 isAuthenticated={Boolean(currentUser)}
               />
             ))}
           </div>
         </section>
+      )}
+
+      {/* Barre CTA collante en bas sur mobile */}
+      {safeShopUrl && (
+        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-surface/95 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] backdrop-blur-md lg:hidden">
+          <div className="mx-auto flex max-w-lg items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="flex items-baseline gap-2">
+                <span className="text-lg font-bold tracking-tight text-foreground">
+                  {formatPriceEur(deal.promoPriceCents)}
+                </span>
+                {deal.originalPriceCents > deal.promoPriceCents && (
+                  <span className="text-xs text-muted line-through">
+                    {formatPriceEur(deal.originalPriceCents)}
+                  </span>
+                )}
+              </div>
+              {discount > 0 && !expiration.isExpired && (
+                <p className="text-[11px] font-medium text-hot">-{discount}%</p>
+              )}
+            </div>
+
+            <a
+              href={safeShopUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={cn(
+                buttonVariants({
+                  variant: expiration.isExpired ? "secondary" : "primary",
+                  size: "md",
+                }),
+                "h-11 shrink-0 px-5 text-sm font-semibold"
+              )}
+            >
+              {expiration.isExpired ? "Voir la boutique" : "Voir le deal"}
+              <ExternalLink className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+            </a>
+          </div>
+        </div>
       )}
     </div>
   );

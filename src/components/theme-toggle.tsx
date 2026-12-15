@@ -19,11 +19,11 @@ export function ThemeToggle() {
       variant="outline"
       size="icon"
       onClick={toggleTheme}
-      aria-label="Changer le thème clair ou sombre"
+      aria-label="Basculer entre le thème clair et le thème sombre"
       title="Thème clair / sombre"
     >
-      <Moon className="h-4 w-4 dark:hidden" strokeWidth={1.75} />
-      <Sun className="hidden h-4 w-4 dark:block" strokeWidth={1.75} />
+      <Moon className="h-4 w-4 dark:hidden" strokeWidth={1.75} aria-hidden="true" />
+      <Sun className="hidden h-4 w-4 dark:block" strokeWidth={1.75} aria-hidden="true" />
     </Button>
   );
 }

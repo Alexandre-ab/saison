@@ -7,6 +7,7 @@ import {
   useState,
   useTransition,
   type FormEvent,
+  type KeyboardEvent,
 } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -49,14 +50,15 @@ function SearchForm({
       <Search
         className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
         strokeWidth={1.75}
+        aria-hidden="true"
       />
       <Input
         type="search"
         value={search}
         onChange={(e) => setSearch(e.target.value)}
-        placeholder="Rechercher une marque, pièce, code..."
-        aria-label="Rechercher un deal"
-        className="h-10 rounded-full bg-surface pl-10 pr-9"
+        placeholder="Rechercher une marque, pièce, code…"
+        aria-label="Rechercher un bon plan"
+        className="rounded-full bg-surface pl-10 pr-11"
       />
       {search && (
         <button
@@ -68,9 +70,9 @@ function SearchForm({
             }
           }}
           aria-label="Effacer la recherche"
-          className="absolute right-3 top-1/2 -translate-y-1/2 text-muted transition-colors hover:text-foreground cursor-pointer"
+          className="absolute right-0.5 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full text-muted transition-colors duration-150 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/60 cursor-pointer"
         >
-          <X className="h-3.5 w-3.5" strokeWidth={2} />
+          <X className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
         </button>
       )}
     </form>
@@ -100,25 +102,34 @@ export function FeedToolbar({
     isPending && pendingSort ? pendingSort : filters.sort;
   const activeCount = countActiveSecondaryFilters(filters);
 
-  // Pilule coulissante fluide pour le tri Hot / Nouveaux / Expire bientôt
+  // Indicateur de tri 100 % GPU (clip-path uniquement, zéro reflow)
+  const groupRef = useRef<HTMLDivElement | null>(null);
+  const indicatorRef = useRef<HTMLSpanElement | null>(null);
+  const filterButtonRef = useRef<HTMLButtonElement | null>(null);
   const tabRefs = useRef<Partial<Record<SortOption, HTMLButtonElement | null>>>(
     {}
   );
-  const indicatorRef = useRef<HTMLSpanElement | null>(null);
   const hasMeasuredRef = useRef(false);
 
-  const positionIndicator = useCallback((sortValue: SortOption, animate: boolean) => {
-    const activeEl = tabRefs.current[sortValue];
-    const indicator = indicatorRef.current;
-    if (!activeEl || !indicator) return;
+  const positionIndicator = useCallback(
+    (sortValue: SortOption, animate: boolean) => {
+      const group = groupRef.current;
+      const activeEl = tabRefs.current[sortValue];
+      const indicator = indicatorRef.current;
+      if (!group || !activeEl || !indicator) return;
 
-    indicator.style.transition = animate
-      ? "transform 320ms cubic-bezier(0.22, 1, 0.36, 1), width 320ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease"
-      : "none";
-    indicator.style.width = `${activeEl.offsetWidth}px`;
-    indicator.style.transform = `translateX(${activeEl.offsetLeft}px)`;
-    indicator.style.opacity = "1";
-  }, []);
+      const left = Math.max(0, activeEl.offsetLeft - 4);
+      const innerWidth = group.clientWidth - 8;
+      const right = Math.max(0, innerWidth - left - activeEl.offsetWidth);
+
+      indicator.style.transition = animate
+        ? "clip-path 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 150ms ease-out"
+        : "none";
+      indicator.style.clipPath = `inset(0px ${right}px 0px ${left}px round 9999px)`;
+      indicator.style.opacity = "1";
+    },
+    []
+  );
 
   useLayoutEffect(() => {
     positionIndicator(activeSort, hasMeasuredRef.current);
@@ -151,16 +162,26 @@ export function FeedToolbar({
     });
   }
 
+  function handlePanelKeyDown(event: KeyboardEvent<HTMLFormElement>) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      setFiltersOpen(false);
+      filterButtonRef.current?.focus();
+    }
+  }
+
   function handleApplyFilters(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    router.push(
-      buildFeedHref(filters, {
-        brand: brand || undefined,
-        size: size || undefined,
-        minPrice: parseOptionalPrice(minPrice),
-        maxPrice: parseOptionalPrice(maxPrice),
-      })
-    );
+    startTransition(() => {
+      router.push(
+        buildFeedHref(filters, {
+          brand: brand || undefined,
+          size: size || undefined,
+          minPrice: parseOptionalPrice(minPrice),
+          maxPrice: parseOptionalPrice(maxPrice),
+        })
+      );
+    });
     setFiltersOpen(false);
   }
 
@@ -169,14 +190,16 @@ export function FeedToolbar({
     setSize("");
     setMinPrice("");
     setMaxPrice("");
-    router.push(
-      buildFeedHref(filters, {
-        brand: undefined,
-        size: undefined,
-        minPrice: undefined,
-        maxPrice: undefined,
-      })
-    );
+    startTransition(() => {
+      router.push(
+        buildFeedHref(filters, {
+          brand: undefined,
+          size: undefined,
+          minPrice: undefined,
+          maxPrice: undefined,
+        })
+      );
+    });
     setFiltersOpen(false);
   }
 
@@ -214,7 +237,7 @@ export function FeedToolbar({
   }
 
   return (
-    <div>
+    <div aria-busy={isPending}>
       {/* Ligne principale : recherche + tri coulissant + bouton filtres */}
       <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
         <SearchForm
@@ -224,16 +247,16 @@ export function FeedToolbar({
         />
 
         <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-start">
-          {/* Tri Hot / Nouveaux / Expire bientôt avec indicateur glissant */}
           <div
+            ref={groupRef}
             role="group"
-            aria-label="Trier les deals"
-            className="relative inline-flex items-center rounded-full border border-border bg-surface p-1"
+            aria-label="Trier les bons plans"
+            className="relative inline-flex items-center rounded-full border border-input-border bg-surface p-1"
           >
             <span
               ref={indicatorRef}
               aria-hidden="true"
-              className="pointer-events-none absolute left-0 top-1 bottom-1 rounded-full bg-foreground opacity-0"
+              className="pointer-events-none absolute inset-1 rounded-full bg-foreground opacity-0"
             />
             {SORT_OPTIONS.map((option) => {
               const active = activeSort === option.value;
@@ -247,7 +270,7 @@ export function FeedToolbar({
                   onClick={() => handleSortSelect(option.value)}
                   aria-pressed={active}
                   className={cn(
-                    "relative z-10 rounded-full px-3 py-1 text-xs font-medium transition-colors duration-300 ease-out cursor-pointer",
+                    "relative z-10 min-h-9 rounded-full px-3 py-1.5 text-xs font-medium transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/60 focus-visible:ring-offset-1 cursor-pointer sm:min-h-7 sm:py-1",
                     active ? "text-surface" : "text-muted hover:text-foreground"
                   )}
                 >
@@ -258,26 +281,28 @@ export function FeedToolbar({
           </div>
 
           <button
+            ref={filterButtonRef}
             type="button"
             onClick={handleToggleFilters}
             aria-expanded={filtersOpen}
             className={cn(
-              "inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium transition-all duration-300 ease-out active:scale-[0.97] cursor-pointer",
+              "inline-flex h-11 items-center gap-1.5 rounded-full border px-4 text-xs font-medium transition-[background-color,color,border-color,transform] duration-150 ease-out active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/60 focus-visible:ring-offset-2 focus-visible:ring-offset-background cursor-pointer sm:h-9 sm:px-3.5",
               filtersOpen || activeCount > 0
                 ? "border-foreground bg-foreground text-surface"
-                : "border-border bg-surface text-foreground hover:border-foreground/30"
+                : "border-input-border bg-surface text-foreground hover:border-foreground/40"
             )}
           >
             <SlidersHorizontal
               className={cn(
-                "h-3.5 w-3.5 transition-transform duration-300 ease-out",
+                "h-3.5 w-3.5 transition-transform duration-150 ease-out",
                 filtersOpen && "rotate-90"
               )}
               strokeWidth={1.75}
+              aria-hidden="true"
             />
             <span>Filtres</span>
             {activeCount > 0 && (
-              <span className="rounded-full bg-surface/20 px-1.5 py-0.2 text-[11px] font-semibold">
+              <span className="rounded-full bg-surface/20 px-1.5 py-0.5 text-[11px] font-semibold leading-none">
                 {activeCount}
               </span>
             )}
@@ -285,121 +310,103 @@ export function FeedToolbar({
         </div>
       </div>
 
-      {/* Panneau pliable de filtres avec transition accordéon fluide */}
-      <div
-        aria-hidden={!filtersOpen}
-        className={cn(
-          "grid transition-[grid-template-rows,opacity,margin] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
-          filtersOpen
-            ? "mt-3 grid-rows-[1fr] opacity-100"
-            : "pointer-events-none mt-0 grid-rows-[0fr] opacity-0"
-        )}
-      >
-        <div className="overflow-hidden">
-          <form
-            onSubmit={handleApplyFilters}
-            className={cn(
-              "grid grid-cols-1 gap-4 rounded-2xl border border-border bg-surface p-4 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] sm:grid-cols-2 lg:grid-cols-4",
-              filtersOpen ? "translate-y-0" : "-translate-y-2"
-            )}
-          >
-            <div className="space-y-1.5">
-              <label htmlFor="filter-brand" className="text-xs font-medium text-muted">
-                Marque
-              </label>
-              <select
-                id="filter-brand"
-                tabIndex={filtersOpen ? 0 : -1}
-                value={brand}
-                onChange={(e) => setBrand(e.target.value)}
-                className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground focus-visible:border-foreground/40 focus-visible:outline-none"
-              >
-                <option value="">Toutes les marques</option>
-                {availableBrands.map((item) => (
-                  <option key={item} value={item}>
-                    {item}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="space-y-1.5">
-              <label htmlFor="filter-size" className="text-xs font-medium text-muted">
-                Taille
-              </label>
-              <select
-                id="filter-size"
-                tabIndex={filtersOpen ? 0 : -1}
-                value={size}
-                onChange={(e) => setSize(e.target.value)}
-                className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground focus-visible:border-foreground/40 focus-visible:outline-none"
-              >
-                <option value="">Toutes les tailles</option>
-                {availableSizes.map((item) => (
-                  <option key={item} value={item}>
-                    {item}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <div className="space-y-1.5">
-                <label htmlFor="filter-min" className="text-xs font-medium text-muted">
-                  Prix min (€)
-                </label>
-                <Input
-                  id="filter-min"
-                  tabIndex={filtersOpen ? 0 : -1}
-                  type="number"
-                  min="0"
-                  step="1"
-                  placeholder="0"
-                  value={minPrice}
-                  onChange={(e) => setMinPrice(e.target.value)}
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label htmlFor="filter-max" className="text-xs font-medium text-muted">
-                  Prix max (€)
-                </label>
-                <Input
-                  id="filter-max"
-                  tabIndex={filtersOpen ? 0 : -1}
-                  type="number"
-                  min="0"
-                  step="1"
-                  placeholder="500"
-                  value={maxPrice}
-                  onChange={(e) => setMaxPrice(e.target.value)}
-                />
-              </div>
-            </div>
-
-            <div className="flex items-end gap-2">
-              <Button
-                type="submit"
-                size="sm"
-                tabIndex={filtersOpen ? 0 : -1}
-                className="h-10 flex-1"
-              >
-                Appliquer
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                tabIndex={filtersOpen ? 0 : -1}
-                onClick={handleResetFilters}
-                className="h-10"
-              >
-                Effacer
-              </Button>
-            </div>
-          </form>
-        </div>
+      {/* Retour discret pendant le chargement d'un tri/filtre */}
+      <div aria-live="polite" className="sr-only">
+        {isPending ? "Mise à jour des résultats…" : ""}
       </div>
+
+      {/* Panneau pliable de filtres (100 % GPU transform + opacity, Escape ferme) */}
+      {filtersOpen && (
+        <form
+          onSubmit={handleApplyFilters}
+          onKeyDown={handlePanelKeyDown}
+          className="animate-panel-in mt-3 grid grid-cols-1 gap-4 rounded-2xl border border-border bg-surface p-4 sm:grid-cols-2 lg:grid-cols-4"
+        >
+          <div className="space-y-1.5">
+            <label htmlFor="filter-brand" className="text-xs font-medium text-muted">
+              Marque
+            </label>
+            <select
+              id="filter-brand"
+              value={brand}
+              onChange={(e) => setBrand(e.target.value)}
+              className="h-11 w-full rounded-xl border border-input-border bg-background px-3 text-base text-foreground focus-visible:border-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/60 focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:h-10 sm:text-sm"
+            >
+              <option value="">Toutes les marques</option>
+              {availableBrands.map((item) => (
+                <option key={item} value={item}>
+                  {item}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="space-y-1.5">
+            <label htmlFor="filter-size" className="text-xs font-medium text-muted">
+              Taille
+            </label>
+            <select
+              id="filter-size"
+              value={size}
+              onChange={(e) => setSize(e.target.value)}
+              className="h-11 w-full rounded-xl border border-input-border bg-background px-3 text-base text-foreground focus-visible:border-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/60 focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:h-10 sm:text-sm"
+            >
+              <option value="">Toutes les tailles</option>
+              {availableSizes.map((item) => (
+                <option key={item} value={item}>
+                  {item}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <div className="space-y-1.5">
+              <label htmlFor="filter-min" className="text-xs font-medium text-muted">
+                Prix min (€)
+              </label>
+              <Input
+                id="filter-min"
+                type="number"
+                min="0"
+                step="1"
+                placeholder="0"
+                value={minPrice}
+                onChange={(e) => setMinPrice(e.target.value)}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="filter-max" className="text-xs font-medium text-muted">
+                Prix max (€)
+              </label>
+              <Input
+                id="filter-max"
+                type="number"
+                min="0"
+                step="1"
+                placeholder="500"
+                value={maxPrice}
+                onChange={(e) => setMaxPrice(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="flex items-end gap-2">
+            <Button type="submit" size="md" className="flex-1">
+              Appliquer
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="md"
+              onClick={handleResetFilters}
+            >
+              Effacer
+            </Button>
+          </div>
+        </form>
+      )}
 
       {/* Puces de filtres actifs amovibles */}
       {activeChips.length > 0 && (
@@ -408,15 +415,15 @@ export function FeedToolbar({
             <Link
               key={chip.label}
               href={chip.href}
-              className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium text-foreground transition-colors hover:border-foreground/30"
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-input-border bg-surface px-3 py-1 text-xs font-medium text-foreground transition-colors duration-150 hover:border-foreground/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/60 sm:min-h-7"
             >
               <span>{chip.label}</span>
-              <X className="h-3 w-3 text-muted" strokeWidth={2} />
+              <X className="h-3.5 w-3.5 text-muted" strokeWidth={2} aria-hidden="true" />
             </Link>
           ))}
           <Link
             href="/"
-            className="text-xs font-medium text-muted underline underline-offset-4 hover:text-foreground"
+            className="px-1 py-1.5 text-xs font-medium text-muted underline underline-offset-4 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/60"
           >
             Tout réinitialiser
           </Link>

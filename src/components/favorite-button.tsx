@@ -24,6 +24,7 @@ export function FavoriteButton({
   const inFlightRef = useRef(false);
   const [favorited, setFavorited] = useState(initialFavorited);
   const [pending, setPending] = useState(false);
+  const [statusMessage, setStatusMessage] = useState("");
 
   async function toggleFavorite() {
     if (inFlightRef.current) return;
@@ -35,18 +36,27 @@ export function FavoriteButton({
 
     inFlightRef.current = true;
     setPending(true);
+    setStatusMessage("");
 
     try {
       const res = await fetch(`/api/deals/${dealId}/favorite`, {
         method: "POST",
       });
-      if (!res.ok) return;
+      if (!res.ok) {
+        setStatusMessage("Impossible de mettre à jour tes favoris, réessaie.");
+        return;
+      }
 
       const data = (await res.json()) as { favorited?: boolean };
       if (typeof data.favorited === "boolean") {
         setFavorited(data.favorited);
+        setStatusMessage(
+          data.favorited ? "Ajouté aux favoris." : "Retiré des favoris."
+        );
         router.refresh();
       }
+    } catch {
+      setStatusMessage("Erreur réseau, réessaie.");
     } finally {
       inFlightRef.current = false;
       setPending(false);
@@ -55,17 +65,48 @@ export function FavoriteButton({
 
   if (variant === "pill") {
     return (
+      <div className={cn("inline-flex flex-col items-end", className)}>
+        <button
+          type="button"
+          disabled={pending}
+          onClick={toggleFavorite}
+          aria-pressed={favorited}
+          aria-busy={pending}
+          className={cn(
+            "inline-flex h-11 items-center gap-1.5 rounded-full border px-4 text-xs font-medium transition-[background-color,color,border-color,transform] duration-150 ease-out active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/60 focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-50 cursor-pointer sm:h-9 sm:px-3.5",
+            favorited
+              ? "border-foreground bg-foreground text-surface"
+              : "border-input-border bg-surface text-foreground hover:border-foreground/40"
+          )}
+        >
+          <Bookmark
+            className="h-3.5 w-3.5"
+            strokeWidth={1.75}
+            fill={favorited ? "currentColor" : "none"}
+            aria-hidden="true"
+          />
+          <span>{favorited ? "Sauvegardé" : "Sauvegarder"}</span>
+        </button>
+        <span aria-live="polite" className="sr-only">
+          {statusMessage}
+        </span>
+      </div>
+    );
+  }
+
+  return (
+    <>
       <button
         type="button"
         disabled={pending}
         onClick={toggleFavorite}
         aria-pressed={favorited}
         aria-busy={pending}
+        aria-label={favorited ? "Retirer des favoris" : "Ajouter aux favoris"}
+        title={favorited ? "Retirer des favoris" : "Sauvegarder"}
         className={cn(
-          "inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium transition-all duration-150 active:scale-95 disabled:opacity-50 cursor-pointer",
-          favorited
-            ? "border-foreground bg-foreground text-surface"
-            : "border-border bg-surface text-foreground hover:border-foreground/30",
+          "relative inline-flex h-9 w-9 items-center justify-center rounded-full border border-foreground/15 bg-surface/85 text-foreground shadow-[0_1px_4px_rgba(30,26,22,0.06)] backdrop-blur-md transition-[background-color,border-color,transform] duration-150 ease-out after:absolute after:-inset-1.5 hover:scale-105 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/60 focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-50 cursor-pointer motion-reduce:transform-none sm:h-8 sm:w-8 sm:after:inset-0",
+          favorited && "border-foreground/40 bg-surface text-foreground",
           className
         )}
       >
@@ -73,32 +114,12 @@ export function FavoriteButton({
           className="h-3.5 w-3.5"
           strokeWidth={1.75}
           fill={favorited ? "currentColor" : "none"}
+          aria-hidden="true"
         />
-        <span>{favorited ? "Sauvegardé" : "Sauvegarder"}</span>
       </button>
-    );
-  }
-
-  return (
-    <button
-      type="button"
-      disabled={pending}
-      onClick={toggleFavorite}
-      aria-pressed={favorited}
-      aria-busy={pending}
-      aria-label={favorited ? "Retirer des favoris" : "Ajouter aux favoris"}
-      title={favorited ? "Retirer des favoris" : "Sauvegarder"}
-      className={cn(
-        "inline-flex h-8 w-8 items-center justify-center rounded-full border border-foreground/10 bg-surface/82 text-foreground shadow-[0_1px_4px_rgba(30,26,22,0.06)] backdrop-blur-md transition-all duration-150 hover:scale-105 active:scale-95 disabled:opacity-50 cursor-pointer",
-        favorited && "border-foreground/30 bg-surface text-foreground",
-        className
-      )}
-    >
-      <Bookmark
-        className="h-3.5 w-3.5"
-        strokeWidth={1.75}
-        fill={favorited ? "currentColor" : "none"}
-      />
-    </button>
+      <span aria-live="polite" className="sr-only">
+        {statusMessage}
+      </span>
+    </>
   );
 }

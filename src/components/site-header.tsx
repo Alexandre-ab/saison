@@ -16,14 +16,20 @@ export async function SiteHeader() {
   }
 
   return (
-    <header className="sticky top-0 z-30 border-b border-border/80 bg-background/85 backdrop-blur-md">
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
-        <Link href="/" className="group flex items-center gap-2.5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-foreground text-sm font-bold tracking-tight text-surface transition-transform duration-200 group-hover:scale-105">
+    <header className="sticky top-0 z-30 border-b border-border/80 bg-background/85 pt-[env(safe-area-inset-top)] backdrop-blur-md">
+      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-3 sm:px-6 lg:px-8">
+        <Link
+          href="/"
+          className="group flex min-w-0 items-center gap-2 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/60 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+        >
+          <span
+            aria-hidden="true"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-foreground text-sm font-bold tracking-tight text-surface transition-transform duration-150 ease-out group-hover:scale-105 motion-reduce:transform-none"
+          >
             S
           </span>
-          <div className="flex flex-col">
-            <span className="text-base font-bold leading-none tracking-tight">
+          <div className="flex min-w-0 flex-col">
+            <span className="truncate text-base font-bold leading-none tracking-tight">
               Saison
             </span>
             <span className="mt-0.5 hidden text-[11px] text-muted sm:block">
@@ -32,22 +38,26 @@ export async function SiteHeader() {
           </div>
         </Link>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           <Link
             href="/deals/new"
-            className={cn(buttonVariants({ variant: "primary", size: "sm" }))}
+            aria-label="Publier un bon plan"
+            className={cn(
+              buttonVariants({ variant: "primary", size: "icon" }),
+              "sm:h-9 sm:w-auto sm:px-3.5 sm:text-xs"
+            )}
           >
-            <Plus className="h-3.5 w-3.5" strokeWidth={2} />
-            <span>Publier</span>
+            <Plus className="h-4 w-4 sm:h-3.5 sm:w-3.5" strokeWidth={2} aria-hidden="true" />
+            <span className="hidden sm:inline">Publier</span>
           </Link>
 
           {user ? (
             <>
               <Link
                 href="/profile"
-                className="flex items-center gap-2 rounded-full border border-border bg-surface p-1 transition-colors hover:border-foreground/30 sm:pr-3"
+                className="flex h-11 w-11 items-center justify-center rounded-full border border-input-border bg-surface transition-colors duration-150 hover:border-foreground/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/60 focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:h-9 sm:w-auto sm:gap-2 sm:py-1 sm:pl-1.5 sm:pr-3"
                 title="Mon profil"
-                aria-label="Accéder à mon profil"
+                aria-label={`Accéder au profil de ${user.name}`}
               >
                 <span className="flex h-7 w-7 items-center justify-center rounded-full bg-surface-muted text-xs font-semibold text-foreground sm:h-6 sm:w-6">
                   {initial}
@@ -64,7 +74,7 @@ export async function SiteHeader() {
                   aria-label="Se déconnecter"
                   title="Se déconnecter"
                 >
-                  <LogOut className="h-4 w-4" strokeWidth={1.75} />
+                  <LogOut className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                 </button>
               </form>
             </>

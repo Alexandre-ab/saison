@@ -17,19 +17,20 @@ export function TemperatureOrb({
 
   const toneStyle =
     tier.tone === "cold"
-      ? { ring: "stroke-cold/80", icon: "text-cold" }
+      ? { ring: "stroke-cold", icon: "text-cold" }
       : tier.tone === "neutral"
         ? { ring: "stroke-border", icon: "text-muted" }
         : tier.tone === "mild"
-          ? { ring: "stroke-hot/55", icon: "text-hot/80" }
-          : { ring: "stroke-hot/85", icon: "text-hot" };
+          ? { ring: "stroke-hot/80", icon: "text-hot" }
+          : { ring: "stroke-hot", icon: "text-hot" };
 
   return (
     <span
+      role="img"
       title={tier.label}
-      aria-label={`Température : ${tier.label}`}
+      aria-label={`Ressenti : ${tier.label}`}
       className={cn(
-        "relative inline-flex h-8 w-8 items-center justify-center rounded-full bg-surface/82 shadow-[0_1px_4px_rgba(30,26,22,0.06)] backdrop-blur-md transition-transform duration-200 group-hover:scale-105",
+        "relative inline-flex h-8 w-8 items-center justify-center rounded-full bg-surface/85 shadow-[0_1px_4px_rgba(30,26,22,0.06)] backdrop-blur-md transition-transform duration-150 ease-out group-hover:scale-105 motion-reduce:transform-none",
         className
       )}
     >
@@ -44,7 +45,7 @@ export function TemperatureOrb({
           r={RADIUS}
           fill="none"
           strokeWidth="1.4"
-          className="stroke-foreground/10"
+          className="stroke-foreground/15"
         />
         {tier.fillRatio > 0 && (
           <circle
@@ -52,7 +53,7 @@ export function TemperatureOrb({
             cy="16"
             r={RADIUS}
             fill="none"
-            strokeWidth="1.5"
+            strokeWidth="1.6"
             strokeLinecap="round"
             strokeDasharray={CIRCUMFERENCE}
             strokeDashoffset={dashOffset}

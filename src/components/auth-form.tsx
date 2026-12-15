@@ -143,7 +143,9 @@ export function AuthForm({ mode, callbackUrl = "/" }: AuthFormProps) {
 
         <Button type="submit" disabled={loading} className="w-full">
           {loading
-            ? "Chargement..."
+            ? isRegister
+              ? "Création du compte…"
+              : "Connexion…"
             : isRegister
               ? "Créer mon compte"
               : "Se connecter"}

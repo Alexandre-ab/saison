@@ -89,7 +89,11 @@ export function CommentsSection({
     >
       <div className="flex items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 text-lg font-bold tracking-tight">
-          <MessageCircle className="h-4 w-4 text-muted" strokeWidth={1.75} />
+          <MessageCircle
+            className="h-4 w-4 text-muted"
+            strokeWidth={1.75}
+            aria-hidden="true"
+          />
           Commentaires
         </h2>
         <span className="rounded-full bg-surface-muted px-2.5 py-0.5 text-xs font-medium text-muted">
@@ -99,21 +103,30 @@ export function CommentsSection({
 
       {currentUserId ? (
         <form onSubmit={handleSubmit} className="space-y-3">
+          <label htmlFor="comment-body" className="sr-only">
+            Ton commentaire
+          </label>
           <textarea
+            id="comment-body"
             value={body}
             onChange={(e) => setBody(e.target.value)}
             rows={3}
             minLength={2}
             maxLength={600}
             required
-            placeholder="Partage un avis taille, qualité ou disponibilité..."
-            className="w-full resize-none rounded-2xl border border-border bg-background px-4 py-3 text-sm text-foreground placeholder:text-muted/70 transition-colors focus-visible:border-foreground/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/15"
+            placeholder="Partage un avis taille, qualité ou disponibilité…"
+            className="w-full resize-none rounded-2xl border border-input-border bg-background px-4 py-3 text-base text-foreground placeholder:text-muted transition-[border-color,box-shadow] duration-150 focus-visible:border-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/60 focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:text-sm"
           />
 
           <div className="flex items-center justify-between gap-3">
             <span className="text-[11px] text-muted">{body.length} / 600</span>
-            <Button type="submit" size="sm" disabled={submitting || body.trim().length < 2}>
-              {submitting ? "Envoi..." : "Commenter"}
+            <Button
+              type="submit"
+              size="sm"
+              disabled={submitting || body.trim().length < 2}
+              className="min-w-[108px]"
+            >
+              {submitting ? "Publication…" : "Commenter"}
             </Button>
           </div>
         </form>
@@ -122,7 +135,7 @@ export function CommentsSection({
           <span>Connecte-toi pour poser une question ou donner ton avis taille.</span>
           <Link
             href={`/login?callbackUrl=${encodeURIComponent(`/deals/${dealId}`)}`}
-            className="font-semibold text-foreground underline underline-offset-4"
+            className="font-semibold text-foreground underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/60"
           >
             Se connecter
           </Link>
@@ -169,14 +182,18 @@ export function CommentsSection({
                       onClick={() => handleDelete(comment.id)}
                       aria-label="Supprimer mon commentaire"
                       title="Supprimer"
-                      className="rounded-full p-1.5 text-muted transition-colors hover:bg-surface-muted hover:text-hot disabled:opacity-50 cursor-pointer"
+                      className="inline-flex h-11 w-11 items-center justify-center rounded-full text-muted transition-colors duration-150 hover:bg-surface-muted hover:text-hot focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/60 disabled:opacity-50 cursor-pointer sm:h-8 sm:w-8"
                     >
-                      <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                      <Trash2
+                        className="h-3.5 w-3.5"
+                        strokeWidth={1.75}
+                        aria-hidden="true"
+                      />
                     </button>
                   )}
                 </div>
 
-                <p className="mt-2.5 whitespace-pre-line pl-9 text-sm leading-relaxed text-foreground/90">
+                <p className="mt-2.5 break-words whitespace-pre-line pl-9 text-sm leading-relaxed text-foreground/90">
                   {comment.body}
                 </p>
               </li>
