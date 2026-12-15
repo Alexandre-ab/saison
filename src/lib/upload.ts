@@ -1,0 +1,110 @@
+import { randomUUID } from "node:crypto";
+import { mkdir, unlink, writeFile } from "node:fs/promises";
+import path from "node:path";
+
+export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+export const UPLOADS_DIR = path.join(process.cwd(), "uploads");
+
+export type AllowedImageExt = "jpg" | "png" | "webp";
+
+export const IMAGE_MIME_BY_EXT: Record<AllowedImageExt, string> = {
+  jpg: "image/jpeg",
+  png: "image/png",
+  webp: "image/webp",
+};
+
+const SAFE_FILENAME_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|png|webp)$/;
+
+export function detectImageExtension(buffer: Buffer): AllowedImageExt | null {
+  if (buffer.length < 12) return null;
+
+  // JPEG : FF D8 FF
+  if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
+    return "jpg";
+  }
+
+  // PNG : 89 50 4E 47 0D 0A 1A 0A
+  if (
+    buffer[0] === 0x89 &&
+    buffer[1] === 0x50 &&
+    buffer[2] === 0x4e &&
+    buffer[3] === 0x47 &&
+    buffer[4] === 0x0d &&
+    buffer[5] === 0x0a &&
+    buffer[6] === 0x1a &&
+    buffer[7] === 0x0a
+  ) {
+    return "png";
+  }
+
+  // WebP : RIFF....WEBP
+  if (
+    buffer.subarray(0, 4).toString("ascii") === "RIFF" &&
+    buffer.subarray(8, 12).toString("ascii") === "WEBP"
+  ) {
+    return "webp";
+  }
+
+  return null;
+}
+
+export function isSafeUploadFilename(filename: string): boolean {
+  return SAFE_FILENAME_RE.test(filename);
+}
+
+export function getUploadContentType(filename: string): string | null {
+  const match = SAFE_FILENAME_RE.exec(filename);
+  if (!match) return null;
+  const ext = match[1] as AllowedImageExt;
+  return IMAGE_MIME_BY_EXT[ext];
+}
+
+export type ImageValidationResult =
+  | { ok: true; buffer: Buffer; ext: AllowedImageExt }
+  | { ok: false; error: string };
+
+export async function validateUploadedImage(
+  file: File
+): Promise<ImageValidationResult> {
+  if (file.size === 0) {
+    return { ok: false, error: "La photo est requise." };
+  }
+  if (file.size > MAX_IMAGE_BYTES) {
+    return { ok: false, error: "La photo ne doit pas dépasser 5 Mo." };
+  }
+
+  const buffer = Buffer.from(await file.arrayBuffer());
+  if (buffer.length > MAX_IMAGE_BYTES) {
+    return { ok: false, error: "La photo ne doit pas dépasser 5 Mo." };
+  }
+
+  const ext = detectImageExtension(buffer);
+  if (!ext) {
+    return {
+      ok: false,
+      error: "Format non supporté. Utilise une image JPG, PNG ou WebP.",
+    };
+  }
+
+  return { ok: true, buffer, ext };
+}
+
+export async function saveUploadedImage(
+  buffer: Buffer,
+  ext: AllowedImageExt
+): Promise<{ filename: string; publicUrl: string }> {
+  await mkdir(UPLOADS_DIR, { recursive: true });
+  const filename = `${randomUUID()}.${ext}`;
+  const fullPath = path.join(UPLOADS_DIR, filename);
+  await writeFile(fullPath, buffer);
+  return { filename, publicUrl: `/api/uploads/${filename}` };
+}
+
+export async function removeUploadedImage(filename: string): Promise<void> {
+  if (!isSafeUploadFilename(filename)) return;
+  try {
+    await unlink(path.join(UPLOADS_DIR, filename));
+  } catch {
+    // Ignore si le fichier n'existe déjà plus
+  }
+}

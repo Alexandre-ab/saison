@@ -2,35 +2,32 @@
 
 ## Fait
 - **Étape 1 — Socle technique + fil de deals (seed FR/EN + visuels Nano Banana)**
-  - Initialisation Next.js 16 (App Router, TypeScript strict), Tailwind CSS v4, base shadcn/ui (`components.json`, `Badge`), Zod, Vitest et ESLint.
-  - Modélisation Prisma + SQLite (`User`, `Deal`, `Vote`, `Comment`, `Favorite`) dans `prisma/schema.prisma`.
-  - Génération de 8 visuels studio mode/sneakers/accessoires sur fond beige avec Gemini (Nano Banana) dans `public/deals/` (sans logos copiés).
-  - Script de seed idempotent (`prisma/seed.ts`) avec 8 offres réalistes FR/EN réparties sur les 5 catégories (dont 1 deal expiré).
-  - Logique métier testée (`src/lib/deals.ts`, `src/lib/deals.test.ts`).
+  - Initialisation Next.js 16 (App Router, TypeScript strict), Tailwind CSS v4, base shadcn/ui (`Badge`), Zod, Vitest et ESLint.
+  - Schéma Prisma + SQLite (`User`, `Deal`, `Vote`, `Comment`, `Favorite`), 8 visuels studio Gemini (Nano Banana) dans `public/deals/`, seed idempotent FR/EN, logique métier testée.
 - **Étape 2 — Identité visuelle beige chaleureux, mode sombre chaud & ergonomie comparateur mobile-first**
-  - Composants réutilisables : `Button`, `SiteHeader`, `SiteFooter`, `ThemeToggle`, `ExpirationBadge` et `CategoryPills`.
-  - Bascule thème clair beige chaleureux (par défaut) / mode sombre chaud sans flash (`localStorage` + `@custom-variant dark`).
-  - Grille mobile-first 2 colonnes dès le mobile, badge `Code`, alerte terracotta `< 24 h`, catégories repliables sur mobile.
+  - Thème beige par défaut + mode sombre chaud sans flash, grille 2 colonnes dès le mobile, indicateur circulaire `TemperatureOrb`, catégories repliables sur mobile.
 - **Étape 3 — Authentification et comptes utilisateurs (Auth.js v5)**
-  - Configuration Auth.js v5 (`next-auth@5.0.0-beta.32`, JWT + Credentials), hachage `scrypt` natif, validation Zod serveur, `POST /api/auth/register`, pages `/login` et `/register`, header connecté/déconnecté.
+  - Auth.js v5 (`next-auth@5.0.0-beta.32`, JWT + Credentials), hachage `scrypt` natif, `POST /api/auth/register`, pages `/login` et `/register`, header connecté/déconnecté.
 - **Étape 4 — Page détail d'un deal (`/deals/[id]`)**
-  - Cartes du fil cliquables vers `/deals/[id]` (`src/components/deal-card.tsx`).
-  - Page détail éditoriale 2 colonnes (`src/app/deals/[id]/page.tsx`) + page 404 dédiée (`not-found.tsx`) : grande photo 3:4, prix promo/barré/économie estimée, médaillon de température + ressenti sans chiffres, tailles disponibles, auteur et date de publication, gestion grisée + bandeau sur deals expirés.
-  - Bouton **« Voir le deal »** sécurisé (`target="_blank" rel="noopener noreferrer"` + validation `http/https` via `getSafeExternalUrl`).
-  - Copie du **code promo en un clic** avec confirmation visuelle (`src/components/copy-promo-code.tsx`).
-  - Section **« Autres deals à comparer »** (4 offres actives, même catégorie prioritaire) pour naviguer vite entre annonces.
+  - Page détail 2 colonnes + 404, lien boutique sécurisé `rel="noopener noreferrer"`, copie du code promo en un clic, offres similaires à comparer.
+- **Étape 5 — Publication d'un deal (`/deals/new`) + upload photo sécurisé**
+  - Page protégée `/deals/new` (`requireUserForPage`) et bouton **« Publier »** dans `SiteHeader`.
+  - Formulaire `NewDealForm` (`src/components/new-deal-form.tsx`) : aperçu photo local, sélecteur de tailles adapté à la catégorie (`36–47` Sneakers, `XS–XXL` vêtements, `Taille unique` Accessoires), calcul `-XX%` en direct, langue FR/EN, code promo et expiration optionnels.
+  - Endpoint protégé `POST /api/deals` (`src/app/api/deals/route.ts`) avec validation Zod complète (`src/lib/deal-schemas.ts`) et rejet précoce `413` sur requête trop volumineuse.
+  - Upload sécurisé (`src/lib/upload.ts`) : contrôle des **magic bytes** (JPEG / PNG / WebP uniquement, SVG rejeté), limite 5 Mo, nommage UUID aléatoire dans `uploads/` (ignoré par git), nettoyage automatique si erreur DB, diffusion via `GET /api/uploads/[filename]` avec `X-Content-Type-Options: nosniff`.
+  - Revue sécurité & cas limites effectuée en mode hybride (Codex) : durcissement du minimum `0,01 €` et vérification précoce `Content-Length` avant `request.formData()`.
 
 ## Reste à faire
-- **Étape 5** : Publication d'un deal (`/deals/new`) avec sélecteur de tailles par catégorie et upload d'image sécurisé.
 - **Étape 6** : Votes Chaud (🔥) / Froid (❄️) avec 1 vote par utilisateur/deal et micro-animations.
 - **Étape 7** : Commentaires communautaires sur la page détail.
 - **Étape 8** : Tri (Hot / Nouveaux / Expire bientôt), filtres combinables (catégorie, marque, taille, prix, recherche) synchronisés dans l'URL.
 - **Étape 9** : Favoris, page Profil (`/profile`) et finitions qualité/tests V1.
 
 ## Choix techniques
-- **Validation stricte des liens externes (`getSafeExternalUrl`)** : n'autorise que `http:` et `https:`, empêchant toute injection `javascript:` ou schéma non sûr, systématiquement accompagnée de `rel="noopener noreferrer"`.
-- **Requête dédiée `getDealDetail`** : factorise le `select` de carte et précharge 4 offres similaires actives pour maintenir une navigation fluide façon comparateur.
-- **Auth.js v5 + `scryptSync`**, **Prisma 6**, prix en centimes (`Int`), indicateur circulaire éditorial sans chiffres (`TemperatureOrb`).
+- **Diffusion des uploads via `GET /api/uploads/[filename]`** : fonctionne de façon fiable en `next dev` comme en `next start` (contrairement aux fichiers ajoutés à chaud dans `public/`), avec validation stricte par regex UUID + extension et en-tête `nosniff`.
+- **Upload + création atomiques dans `POST /api/deals`** : évite les fichiers orphelins si la validation Zod ou l'insertion Prisma échoue.
+- **Mode hybride T3 Code** : implémentation directe pour la cohérence design/concision + revue sécurité déléguée à Codex sur les étapes sensibles.
 
 ## Problèmes connus
-- Les votes interactifs, commentaires, publication de deal et favoris arrivent aux étapes 5 à 9.
+- En production avec stockage distribué (ex. Vercel), le stockage disque local `uploads/` devra être remplacé par un stockage objet (S3/R2) — suffisant et propre pour la V1 locale SQLite.
+- Les votes, commentaires, filtres avancés et favoris/profil arrivent aux étapes 6 à 9.

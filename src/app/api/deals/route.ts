@@ -1,0 +1,115 @@
+import { NextResponse } from "next/server";
+import { getCurrentUser } from "@/lib/auth-helpers";
+import { createDealSchema } from "@/lib/deal-schemas";
+import { prisma } from "@/lib/prisma";
+import {
+  MAX_IMAGE_BYTES,
+  removeUploadedImage,
+  saveUploadedImage,
+  validateUploadedImage,
+} from "@/lib/upload";
+
+const MAX_REQUEST_BYTES = MAX_IMAGE_BYTES + 256 * 1024;
+
+function readStringField(formData: FormData, key: string): string {
+  const value = formData.get(key);
+  return typeof value === "string" ? value : "";
+}
+
+function readNumberField(formData: FormData, key: string): number {
+  const raw = readStringField(formData, key).replace(",", ".");
+  return Number(raw);
+}
+
+export async function POST(request: Request) {
+  const user = await getCurrentUser();
+  if (!user) {
+    return NextResponse.json(
+      { error: "Connecte-toi pour publier un deal." },
+      { status: 401 }
+    );
+  }
+
+  const contentLength = Number(request.headers.get("content-length"));
+  if (Number.isFinite(contentLength) && contentLength > MAX_REQUEST_BYTES) {
+    return NextResponse.json(
+      { error: "Requête trop volumineuse (5 Mo max pour la photo)." },
+      { status: 413 }
+    );
+  }
+
+  let formData: FormData;
+  try {
+    formData = await request.formData();
+  } catch {
+    return NextResponse.json(
+      { error: "Format de formulaire invalide." },
+      { status: 400 }
+    );
+  }
+
+  const imageEntry = formData.get("image");
+  if (!(imageEntry instanceof File)) {
+    return NextResponse.json(
+      { error: "Ajoute une photo du produit." },
+      { status: 400 }
+    );
+  }
+
+  const sizes = formData
+    .getAll("sizes")
+    .filter((entry): entry is string => typeof entry === "string");
+
+  const parsed = createDealSchema.safeParse({
+    title: readStringField(formData, "title"),
+    brand: readStringField(formData, "brand"),
+    category: readStringField(formData, "category"),
+    language: readStringField(formData, "language") || "fr",
+    sizes,
+    originalPrice: readNumberField(formData, "originalPrice"),
+    promoPrice: readNumberField(formData, "promoPrice"),
+    shopUrl: readStringField(formData, "shopUrl"),
+    promoCode: readStringField(formData, "promoCode"),
+    expiresAt: readStringField(formData, "expiresAt"),
+  });
+
+  if (!parsed.success) {
+    const firstError = parsed.error.issues[0]?.message ?? "Données invalides.";
+    return NextResponse.json({ error: firstError }, { status: 400 });
+  }
+
+  const imageCheck = await validateUploadedImage(imageEntry);
+  if (!imageCheck.ok) {
+    return NextResponse.json({ error: imageCheck.error }, { status: 400 });
+  }
+
+  const savedImage = await saveUploadedImage(imageCheck.buffer, imageCheck.ext);
+
+  try {
+    const deal = await prisma.deal.create({
+      data: {
+        title: parsed.data.title,
+        brand: parsed.data.brand,
+        category: parsed.data.category,
+        language: parsed.data.language,
+        sizes: JSON.stringify(parsed.data.sizes),
+        originalPriceCents: parsed.data.originalPriceCents,
+        promoPriceCents: parsed.data.promoPriceCents,
+        shopUrl: parsed.data.shopUrl,
+        promoCode: parsed.data.promoCode,
+        imageUrl: savedImage.publicUrl,
+        expiresAt: parsed.data.expiresAt,
+        authorId: user.id,
+      },
+      select: { id: true },
+    });
+
+    return NextResponse.json({ id: deal.id }, { status: 201 });
+  } catch {
+    await removeUploadedImage(savedImage.filename);
+    return NextResponse.json(
+      { error: "Impossible d'enregistrer le deal pour le moment." },
+      { status: 500 }
+    );
+  }
+}

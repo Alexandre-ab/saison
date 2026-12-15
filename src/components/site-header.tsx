@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { LogOut } from "lucide-react";
+import { LogOut, Plus } from "lucide-react";
 import { signOut } from "@/auth";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { buttonVariants } from "@/components/ui/button";
@@ -33,10 +33,18 @@ export async function SiteHeader() {
         </Link>
 
         <div className="flex items-center gap-2">
+          <Link
+            href="/deals/new"
+            className={cn(buttonVariants({ variant: "primary", size: "sm" }))}
+          >
+            <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+            <span>Publier</span>
+          </Link>
+
           {user ? (
             <>
               <div
-                className="flex items-center gap-2 rounded-full border border-border bg-surface py-1 pl-1 pr-3"
+                className="hidden items-center gap-2 rounded-full border border-border bg-surface py-1 pl-1 pr-3 sm:flex"
                 title={user.email}
               >
                 <span className="flex h-6 w-6 items-center justify-center rounded-full bg-surface-muted text-xs font-semibold text-foreground">
@@ -59,23 +67,12 @@ export async function SiteHeader() {
               </form>
             </>
           ) : (
-            <>
-              <Link
-                href="/login"
-                className={cn(buttonVariants({ variant: "ghost", size: "sm" }))}
-              >
-                Connexion
-              </Link>
-              <Link
-                href="/register"
-                className={cn(
-                  buttonVariants({ variant: "primary", size: "sm" }),
-                  "hidden sm:inline-flex"
-                )}
-              >
-                S&apos;inscrire
-              </Link>
-            </>
+            <Link
+              href="/login"
+              className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+            >
+              Connexion
+            </Link>
           )}
 
           <ThemeToggle />
