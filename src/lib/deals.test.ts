@@ -1,0 +1,100 @@
+import { describe, expect, it } from "vitest";
+import {
+  calculateDiscountPercent,
+  formatPriceEur,
+  getExpirationInfo,
+  getTemperatureTier,
+  parseSizes,
+  sortDealsActiveFirst,
+} from "./deals";
+
+describe("calculateDiscountPercent", () => {
+  it("calcule le pourcentage de réduction arrondi", () => {
+    expect(calculateDiscountPercent(16500, 9900)).toBe(40);
+    expect(calculateDiscountPercent(10000, 7500)).toBe(25);
+  });
+
+  it("retourne 0 si pas de réduction ou prix invalide", () => {
+    expect(calculateDiscountPercent(10000, 10000)).toBe(0);
+    expect(calculateDiscountPercent(10000, 12000)).toBe(0);
+    expect(calculateDiscountPercent(0, 5000)).toBe(0);
+  });
+});
+
+describe("formatPriceEur", () => {
+  it("formate les prix entiers sans décimales et les centimes si présents", () => {
+    expect(formatPriceEur(9900).replace(/\s/g, " ")).toBe("99 €");
+    expect(formatPriceEur(8950).replace(/\s/g, " ")).toBe("89,50 €");
+  });
+});
+
+describe("getTemperatureTier", () => {
+  it("renvoie uniquement des paliers emoji sans chiffres", () => {
+    expect(getTemperatureTier(30)).toEqual({
+      emoji: "🔥🔥🔥",
+      label: "Pépite",
+      tone: "hot",
+    });
+    expect(getTemperatureTier(12).emoji).toBe("🔥🔥");
+    expect(getTemperatureTier(3).emoji).toBe("🔥");
+    expect(getTemperatureTier(0).emoji).toBe("✨");
+    expect(getTemperatureTier(-2).emoji).toBe("❄️");
+  });
+});
+
+describe("getExpirationInfo", () => {
+  const now = new Date("2026-12-15T12:00:00Z");
+
+  it("détecte les deals expirés", () => {
+    const expired = new Date("2026-12-15T11:00:00Z");
+    expect(getExpirationInfo(expired, now)).toEqual({
+      isExpired: true,
+      label: "Expiré",
+    });
+  });
+
+  it("affiche les heures ou jours restants", () => {
+    const inFiveHours = new Date("2026-12-15T17:00:00Z");
+    const inThreeDays = new Date("2026-12-18T12:00:00Z");
+
+    expect(getExpirationInfo(inFiveHours, now)).toEqual({
+      isExpired: false,
+      label: "5 h restantes",
+    });
+    expect(getExpirationInfo(inThreeDays, now)).toEqual({
+      isExpired: false,
+      label: "3 jours restants",
+    });
+  });
+
+  it("gère l'absence de date d'expiration", () => {
+    expect(getExpirationInfo(null, now)).toEqual({
+      isExpired: false,
+      label: null,
+    });
+  });
+});
+
+describe("parseSizes", () => {
+  it("parse un tableau JSON valide et ignore les valeurs invalides", () => {
+    expect(parseSizes('["S","M","L"]')).toEqual(["S", "M", "L"]);
+    expect(parseSizes("not-json")).toEqual([]);
+  });
+});
+
+describe("sortDealsActiveFirst", () => {
+  it("place les deals actifs avant les expirés puis trie par score décroissant", () => {
+    const now = new Date("2026-12-15T12:00:00Z");
+    const items = [
+      { id: "expired-hot", expiresAt: new Date("2026-12-15T10:00:00Z"), temperature: 50 },
+      { id: "active-low", expiresAt: new Date("2026-12-16T12:00:00Z"), temperature: 5 },
+      { id: "active-high", expiresAt: null, temperature: 20 },
+    ];
+
+    expect(sortDealsActiveFirst(items, now).map((d) => d.id)).toEqual([
+      "active-high",
+      "active-low",
+      "expired-hot",
+    ]);
+  });
+});
