@@ -70,7 +70,7 @@ export function AuthForm({ mode, callbackUrl = "/" }: AuthFormProps) {
         </h1>
         <p className="text-sm text-muted">
           {isRegister
-            ? "Rejoins Drip Deals pour publier, voter et sauvegarder tes coups de cœur."
+            ? "Rejoins Saison pour publier, voter et sauvegarder tes coups de cœur."
             : "Retrouve tes deals, tes votes et tes favoris."}
         </p>
       </div>
@@ -163,7 +163,7 @@ export function AuthForm({ mode, callbackUrl = "/" }: AuthFormProps) {
           </>
         ) : (
           <>
-            Nouveau sur Drip Deals ?{" "}
+            Nouveau sur Saison ?{" "}
             <Link
               href="/register"
               className="font-medium text-foreground underline underline-offset-4"

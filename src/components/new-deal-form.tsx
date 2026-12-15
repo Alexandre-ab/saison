@@ -357,7 +357,7 @@ export function NewDealForm() {
             <Input
               id="promoCode"
               maxLength={32}
-              placeholder="EX. DRIP20"
+              placeholder="EX. SAISON20"
               value={promoCode}
               onChange={(e) => setPromoCode(e.target.value)}
             />

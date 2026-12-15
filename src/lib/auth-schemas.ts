@@ -21,8 +21,8 @@ export function getSafeCallbackUrl(value: string | undefined): string {
     return "/";
   }
   try {
-    const parsed = new URL(value, "https://dripdeals.local");
-    if (parsed.origin !== "https://dripdeals.local") return "/";
+    const parsed = new URL(value, "https://saison.local");
+    if (parsed.origin !== "https://saison.local") return "/";
     return `${parsed.pathname}${parsed.search}${parsed.hash}`;
   } catch {
     return "/";

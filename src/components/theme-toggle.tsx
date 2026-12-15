@@ -7,7 +7,7 @@ export function ThemeToggle() {
   function toggleTheme() {
     const isDark = document.documentElement.classList.toggle("dark");
     try {
-      localStorage.setItem("drip-theme", isDark ? "dark" : "light");
+      localStorage.setItem("saison-theme", isDark ? "dark" : "light");
     } catch {
       // Stockage indisponible (mode privé strict)
     }

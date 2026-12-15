@@ -8,24 +8,24 @@ const DAY = 24 * HOUR;
 
 async function main() {
   const now = Date.now();
-  const demoPasswordHash = hashPassword("dripdeals123");
+  const demoPasswordHash = hashPassword("saison123");
 
   const camille = await prisma.user.upsert({
-    where: { email: "camille@dripdeals.local" },
+    where: { email: "camille@saison.local" },
     update: { passwordHash: demoPasswordHash },
     create: {
       name: "Camille",
-      email: "camille@dripdeals.local",
+      email: "camille@saison.local",
       passwordHash: demoPasswordHash,
     },
   });
 
   const alex = await prisma.user.upsert({
-    where: { email: "alex@dripdeals.local" },
+    where: { email: "alex@saison.local" },
     update: { passwordHash: demoPasswordHash },
     create: {
       name: "Alex",
-      email: "alex@dripdeals.local",
+      email: "alex@saison.local",
       passwordHash: demoPasswordHash,
     },
   });
@@ -42,7 +42,7 @@ async function main() {
       originalPriceCents: 16500,
       promoPriceCents: 9900,
       shopUrl: "https://example.com/deals/mesh-runner-cream-sage",
-      promoCode: "DRIP20",
+      promoCode: "SAISON20",
       imageUrl: "/deals/sneaker-runner.jpg",
       expiresAt: new Date(now + 2 * DAY),
       temperature: 34,
@@ -172,7 +172,7 @@ async function main() {
         {
           dealId: firstDeal.id,
           userId: alex.id,
-          body: "Taille normalement, pris en 42 et le code DRIP20 passe bien au panier.",
+          body: "Taille normalement, pris en 42 et le code SAISON20 passe bien au panier.",
         },
       ],
     });

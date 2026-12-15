@@ -1,6 +1,7 @@
-# PROGRESS — Drip Deals
+# PROGRESS — Saison
 
 ## Fait — V1 complète (9 / 9 étapes)
+- **Identité** : Projet renommé **Saison** (monogramme `S`, métadonnées, header/footer, seed `camille@saison.local` / `saison123`, code `SAISON20`).
 - **Étape 1 — Socle technique + fil de deals (seed FR/EN + visuels Nano Banana)**
   - Next.js 16 (App Router, TypeScript strict), Tailwind CSS v4, composants shadcn/ui (`Badge`, `Button`, `Input`), Prisma 6 + SQLite, Zod, Vitest, ESLint.
   - Schéma complet (`User`, `Deal`, `Vote`, `Comment`, `Favorite`), 8 visuels studio Gemini (Nano Banana) dans `public/deals/`, seed idempotent FR/EN.

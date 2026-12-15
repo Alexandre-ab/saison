@@ -11,14 +11,14 @@ const jakarta = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "Drip Deals — Bons plans mode & sneakers",
+  title: "Saison — Bons plans mode & sneakers",
   description:
     "La communauté pour dénicher et comparer les meilleurs bons plans mode, sneakers, streetwear et luxe.",
 };
 
 const themeInitScript = `
   try {
-    if (localStorage.getItem("drip-theme") === "dark") {
+    if (localStorage.getItem("saison-theme") === "dark") {
       document.documentElement.classList.add("dark");
     }
   } catch {}
