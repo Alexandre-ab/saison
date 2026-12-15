@@ -17,8 +17,14 @@ export const registerSchema = loginSchema.extend({
 });
 
 export function getSafeCallbackUrl(value: string | undefined): string {
-  if (!value || !value.startsWith("/") || value.startsWith("//")) {
+  if (!value || !value.startsWith("/") || value.startsWith("//") || value.includes("\\")) {
     return "/";
   }
-  return value;
+  try {
+    const parsed = new URL(value, "https://dripdeals.local");
+    if (parsed.origin !== "https://dripdeals.local") return "/";
+    return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+  } catch {
+    return "/";
+  }
 }

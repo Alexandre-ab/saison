@@ -5,7 +5,9 @@ import { ArrowLeft, ExternalLink, User } from "lucide-react";
 import { CommentsSection } from "@/components/comments-section";
 import { CopyPromoCode } from "@/components/copy-promo-code";
 import { DealCard } from "@/components/deal-card";
+import { DeleteDealButton } from "@/components/delete-deal-button";
 import { ExpirationBadge } from "@/components/expiration-badge";
+import { FavoriteButton } from "@/components/favorite-button";
 import { TemperatureOrb } from "@/components/temperature-orb";
 import { VoteControls } from "@/components/vote-controls";
 import { Badge } from "@/components/ui/badge";
@@ -38,7 +40,8 @@ export default async function DealDetailPage({
     notFound();
   }
 
-  const { deal, related, userVote, comments, now } = result;
+  const { deal, related, userVote, comments, isFavorited, favoriteIds, now } =
+    result;
   const discount = calculateDiscountPercent(
     deal.originalPriceCents,
     deal.promoPriceCents
@@ -47,10 +50,11 @@ export default async function DealDetailPage({
   const expiration = getExpirationInfo(deal.expiresAt, now);
   const sizes = parseSizes(deal.sizes);
   const safeShopUrl = getSafeExternalUrl(deal.shopUrl);
+  const isOwner = currentUser?.id === deal.author.id;
 
   return (
-    <div className="space-y-12">
-      <div className="flex items-center justify-between gap-4">
+    <div className="space-y-10 sm:space-y-12">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
           href="/"
           className="inline-flex items-center gap-1.5 text-xs font-medium text-muted transition-colors hover:text-foreground"
@@ -59,12 +63,15 @@ export default async function DealDetailPage({
           Retour aux deals
         </Link>
 
-        <Link
-          href={`/?category=${deal.category}`}
-          className="rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium text-muted transition-colors hover:border-foreground/25 hover:text-foreground"
-        >
-          {getCategoryLabel(deal.category)}
-        </Link>
+        <div className="flex items-center gap-2">
+          <FavoriteButton
+            dealId={deal.id}
+            initialFavorited={isFavorited}
+            isAuthenticated={Boolean(currentUser)}
+            variant="pill"
+          />
+          {isOwner && <DeleteDealButton dealId={deal.id} redirectTo="/profile" />}
+        </div>
       </div>
 
       <article className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-10">
@@ -114,9 +121,17 @@ export default async function DealDetailPage({
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2 text-xs font-medium uppercase tracking-wider text-muted">
                 <span>{deal.brand}</span>
-                <span className="rounded-full bg-surface-muted px-2 py-0.5 text-[10px]">
-                  {deal.language.toUpperCase()}
-                </span>
+                <div className="flex items-center gap-1.5">
+                  <Link
+                    href={`/?category=${deal.category}`}
+                    className="rounded-full bg-surface-muted px-2.5 py-0.5 text-[10px] hover:text-foreground"
+                  >
+                    {getCategoryLabel(deal.category)}
+                  </Link>
+                  <span className="rounded-full bg-surface-muted px-2 py-0.5 text-[10px]">
+                    {deal.language.toUpperCase()}
+                  </span>
+                </div>
               </div>
 
               <h1 className="text-2xl font-bold leading-tight tracking-tight sm:text-3xl">
@@ -124,7 +139,7 @@ export default async function DealDetailPage({
               </h1>
             </div>
 
-            {/* Bloc prix comparateur */}
+            {/* Bloc prix comparateur + votes */}
             <div className="space-y-4 border-y border-border/80 py-5">
               <div className="space-y-1">
                 <div className="flex items-baseline gap-3">
@@ -230,7 +245,13 @@ export default async function DealDetailPage({
           </h2>
           <div className="grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-4">
             {related.map((item) => (
-              <DealCard key={item.id} deal={item} now={now} />
+              <DealCard
+                key={item.id}
+                deal={item}
+                now={now}
+                isFavorited={favoriteIds.has(item.id)}
+                isAuthenticated={Boolean(currentUser)}
+              />
             ))}
           </div>
         </section>

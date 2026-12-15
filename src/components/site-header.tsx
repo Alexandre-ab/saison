@@ -43,17 +43,19 @@ export async function SiteHeader() {
 
           {user ? (
             <>
-              <div
-                className="hidden items-center gap-2 rounded-full border border-border bg-surface py-1 pl-1 pr-3 sm:flex"
-                title={user.email}
+              <Link
+                href="/profile"
+                className="flex items-center gap-2 rounded-full border border-border bg-surface p-1 transition-colors hover:border-foreground/30 sm:pr-3"
+                title="Mon profil"
+                aria-label="Accéder à mon profil"
               >
-                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-surface-muted text-xs font-semibold text-foreground">
+                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-surface-muted text-xs font-semibold text-foreground sm:h-6 sm:w-6">
                   {initial}
                 </span>
-                <span className="max-w-[110px] truncate text-xs font-medium text-foreground">
+                <span className="hidden max-w-[110px] truncate text-xs font-medium text-foreground sm:inline">
                   {user.name}
                 </span>
-              </div>
+              </Link>
 
               <form action={handleSignOut}>
                 <button

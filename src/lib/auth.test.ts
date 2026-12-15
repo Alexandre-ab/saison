@@ -37,8 +37,12 @@ describe("auth schemas", () => {
 
   it("n'autorise que les redirections locales sûres", () => {
     expect(getSafeCallbackUrl("/deals/new")).toBe("/deals/new");
+    expect(getSafeCallbackUrl("/profile?tab=favorites")).toBe(
+      "/profile?tab=favorites"
+    );
     expect(getSafeCallbackUrl("https://evil.com")).toBe("/");
     expect(getSafeCallbackUrl("//evil.com")).toBe("/");
+    expect(getSafeCallbackUrl("/\\evil.com")).toBe("/");
     expect(getSafeCallbackUrl(undefined)).toBe("/");
   });
 });

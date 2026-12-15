@@ -23,12 +23,27 @@ const dealCardSelect = {
   createdAt: true,
 } as const;
 
-export async function getHomeFeedDeals(filters: FeedFilters) {
-  const now = new Date();
-  const allDeals = await prisma.deal.findMany({
-    select: dealCardSelect,
-    orderBy: { createdAt: "desc" },
+export async function getUserFavoriteIds(userId?: string): Promise<Set<string>> {
+  if (!userId) return new Set();
+  const rows = await prisma.favorite.findMany({
+    where: { userId },
+    select: { dealId: true },
   });
+  return new Set(rows.map((row) => row.dealId));
+}
+
+export async function getHomeFeedDeals(
+  filters: FeedFilters,
+  currentUserId?: string
+) {
+  const now = new Date();
+  const [allDeals, favoriteIds] = await Promise.all([
+    prisma.deal.findMany({
+      select: dealCardSelect,
+      orderBy: { createdAt: "desc" },
+    }),
+    getUserFavoriteIds(currentUserId),
+  ]);
 
   const brandPool = filters.category
     ? allDeals.filter((d) => d.category === filters.category)
@@ -51,7 +66,7 @@ export async function getHomeFeedDeals(filters: FeedFilters) {
   const filtered = filterFeedDeals(allDeals, filters);
   const deals = sortFeedDeals(filtered, filters.sort, now);
 
-  return { deals, availableBrands, availableSizes, now };
+  return { deals, availableBrands, availableSizes, favoriteIds, now };
 }
 
 export async function getDealDetail(id: string, currentUserId?: string) {
@@ -69,7 +84,7 @@ export async function getDealDetail(id: string, currentUserId?: string) {
 
   if (!deal) return null;
 
-  const [relatedRaw, existingVote, rawComments] = await Promise.all([
+  const [relatedRaw, existingVote, rawComments, favoriteIds] = await Promise.all([
     prisma.deal.findMany({
       where: {
         id: { not: deal.id },
@@ -95,6 +110,7 @@ export async function getDealDetail(id: string, currentUserId?: string) {
         user: { select: { id: true, name: true } },
       },
     }),
+    getUserFavoriteIds(currentUserId),
   ]);
 
   const userVote: VoteValue | null =
@@ -113,5 +129,34 @@ export async function getDealDetail(id: string, currentUserId?: string) {
   const others = relatedRaw.filter((d) => d.category !== deal.category);
   const related = [...sameCategory, ...others].slice(0, 4);
 
-  return { deal, related, userVote, comments, now };
+  return {
+    deal,
+    related,
+    userVote,
+    comments,
+    isFavorited: favoriteIds.has(deal.id),
+    favoriteIds,
+    now,
+  };
+}
+
+export async function getUserProfileData(userId: string) {
+  const now = new Date();
+  const [postedDeals, favoriteRows] = await Promise.all([
+    prisma.deal.findMany({
+      where: { authorId: userId },
+      orderBy: { createdAt: "desc" },
+      select: dealCardSelect,
+    }),
+    prisma.favorite.findMany({
+      where: { userId },
+      orderBy: { createdAt: "desc" },
+      select: { deal: { select: dealCardSelect } },
+    }),
+  ]);
+
+  const favoriteDeals = favoriteRows.map((row) => row.deal);
+  const favoriteIds = new Set(favoriteDeals.map((deal) => deal.id));
+
+  return { postedDeals, favoriteDeals, favoriteIds, now };
 }

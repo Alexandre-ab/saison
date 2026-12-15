@@ -1,39 +1,38 @@
 # PROGRESS — Drip Deals
 
-## Fait
+## Fait — V1 complète (9 / 9 étapes)
 - **Étape 1 — Socle technique + fil de deals (seed FR/EN + visuels Nano Banana)**
-  - Initialisation Next.js 16 (App Router, TypeScript strict), Tailwind CSS v4, base shadcn/ui (`Badge`), Zod, Vitest et ESLint.
-  - Schéma Prisma + SQLite (`User`, `Deal`, `Vote`, `Comment`, `Favorite`), 8 visuels studio Gemini (Nano Banana) dans `public/deals/`, seed idempotent FR/EN, logique métier testée.
+  - Next.js 16 (App Router, TypeScript strict), Tailwind CSS v4, composants shadcn/ui (`Badge`, `Button`, `Input`), Prisma 6 + SQLite, Zod, Vitest, ESLint.
+  - Schéma complet (`User`, `Deal`, `Vote`, `Comment`, `Favorite`), 8 visuels studio Gemini (Nano Banana) dans `public/deals/`, seed idempotent FR/EN.
 - **Étape 2 — Identité visuelle beige chaleureux, mode sombre chaud & ergonomie comparateur mobile-first**
-  - Thème beige par défaut + mode sombre chaud sans flash, grille 2 colonnes dès le mobile, indicateur circulaire `TemperatureOrb`, catégories repliables sur mobile.
+  - Thème beige éditorial par défaut + mode sombre chaud sans flash (`ThemeToggle`, `@custom-variant dark`), grille 2 colonnes dès le mobile, médaillon circulaire éditorial `TemperatureOrb` sans chiffres, catégories repliables sur mobile.
 - **Étape 3 — Authentification et comptes utilisateurs (Auth.js v5)**
-  - Auth.js v5 (`next-auth@5.0.0-beta.32`, JWT + Credentials), hachage `scrypt` natif, `POST /api/auth/register`, pages `/login` et `/register`, header connecté/déconnecté.
+  - Auth.js v5 (`JWT` + `Credentials`), hachage `scryptSync` natif + sel unique, `POST /api/auth/register`, pages `/login` et `/register`, helpers de protection (`getCurrentUser`, `requireUserForPage`).
 - **Étape 4 — Page détail d'un deal (`/deals/[id]`)**
-  - Page détail 2 colonnes + 404, lien boutique sécurisé `rel="noopener noreferrer"`, copie du code promo en un clic, offres similaires à comparer.
+  - Fiche 2 colonnes + 404 dédiée, lien boutique sécurisé `rel="noopener noreferrer"` (`http/https` uniquement), copie du code promo en un clic (`CopyPromoCode`), offres similaires à comparer.
 - **Étape 5 — Publication d'un deal (`/deals/new`) + upload photo sécurisé**
-  - Page protégée `/deals/new`, bouton « Publier », formulaire avec tailles dynamiques, aperçu photo, `POST /api/deals`, contrôle magic bytes (`src/lib/upload.ts`), diffusion `GET /api/uploads/[filename]` (`nosniff`), revue Codex appliquée.
+  - Formulaire protégé avec tailles dynamiques par catégorie, aperçu photo, calcul `-XX%` en direct, `POST /api/deals` avec validation Zod + rejet précoce `413`, contrôle magic bytes (`JPEG`/`PNG`/`WebP`, 5 Mo max), diffusion via `GET /api/uploads/[filename]` (`nosniff`). Revue Codex appliquée.
 - **Étape 6 — Votes Chaud / Froid et température circulaire**
-  - Validation Zod & logique pure de transition de vote (`src/lib/vote-schemas.ts`, `src/lib/vote-schemas.test.ts`).
-  - Endpoint protégé `POST /api/deals/[id]/vote` (`src/app/api/deals/[id]/vote/route.ts`) avec transaction Prisma + contrôle optimiste (`deleteMany`/`updateMany` conditionné sur la valeur précédente) empêchant toute dérive de score sous double-clic concurrent, blocage sur offres expirées.
-  - Composant `VoteControls` (`src/components/vote-controls.tsx`) intégré sur `/deals/[id]` : boutons **Chaud / Froid** avec micro-animation, garde `useRef`, `aria-busy`, redirection `/login` si déconnecté, toujours **sans aucun chiffre affiché** (uniquement le médaillon circulaire `TemperatureOrb` + label friendly).
-  - Revue hybride Codex appliquée (garde synchrone `useRef`, `count === 1` atomique sur update/delete, `aria-busy` et resync sur `409`).
+  - `POST /api/deals/[id]/vote` atomique avec contrôle optimiste anti-dérive, 1 vote par utilisateur/deal (modifiable ou annulable), bloqué sur offres expirées, composant `VoteControls` sans aucun chiffre affiché. Revue Codex appliquée.
 - **Étape 7 — Commentaires communautaires**
-  - Validation Zod (`src/lib/comment-schemas.ts`, `src/lib/comment-schemas.test.ts`).
-  - Routes protégées `POST /api/deals/[id]/comments` et `DELETE /api/comments/[commentId]` (contrôle atomique d'appartenance empêchant toute suppression par un tiers).
-  - Composant `CommentsSection` (`src/components/comments-section.tsx`) intégré sur `/deals/[id]` avec compteur, formulaire connecté, suppression de ses propres commentaires et exemples FR/EN dans le seed.
+  - `POST /api/deals/[id]/comments` et `DELETE /api/comments/[commentId]` (contrôle atomique d'appartenance), composant `CommentsSection` sur `/deals/[id]`, commentaires d'exemple FR/EN dans le seed.
 - **Étape 8 — Tri, filtres combinables et recherche**
-  - Logique pure & testée (`src/lib/feed-filters.ts`, `src/lib/feed-filters.test.ts`) : tris **Hot** (pondéré fraîcheur), **Nouveaux** et **Expire bientôt** (deals expirés toujours grisés en fin de liste), filtres combinables catégorie / marque / taille / fourchette de prix / recherche texte insensible aux accents, tous synchronisés dans l'URL.
-  - Composant `FeedToolbar` (`src/components/feed-toolbar.tsx`) : barre de recherche, sélecteur de tri, panneau de filtres pliable compact (desktop & mobile) et puces de filtres actifs supprimables en un clic.
-  - Revue hybride Codex appliquée : gestion sûre des `searchParams` répétés (`string | string[]`) et bornes de prix partagées client/serveur.
+  - Tris **Hot** (pondéré fraîcheur), **Nouveaux**, **Expire bientôt** (deals expirés toujours grisés en fin de liste) ; filtres combinables catégorie, marque, taille, fourchette de prix et recherche texte insensible aux accents synchronisés dans l'URL (`FeedToolbar`). Revue Codex appliquée.
+- **Étape 9 — Favoris, page Profil (`/profile`) et finitions V1**
+  - Toggle favoris protégé `POST /api/deals/[id]/favorite`, bouton signet `FavoriteButton` sur les cartes (sans imbrication `<a><button>`) et sur les fiches.
+  - Suppression de ses propres deals `DELETE /api/deals/[id]` avec nettoyage du fichier image uploadé (`DeleteDealButton` à double confirmation).
+  - Page protégée `/profile` accessible depuis le header (onglets **Mes deals publiés** et **Mes favoris**), pages globales `not-found.tsx` et `error.tsx`.
+  - Audit final sécurité V1 par Codex : correction d'une faille de redirection ouverte (`/\evil.example`) dans `getSafeCallbackUrl`.
 
-## Reste à faire
-- **Étape 9** : Favoris, page Profil (`/profile`) et finitions qualité/tests V1.
+## Reste à faire (post-V1 / évolutions possibles)
+- Déploiement production (passage SQLite → PostgreSQL + stockage objet S3/R2 pour les photos uploadées).
+- Application mobile (les routes API `/api/*` et la logique `src/lib/*` sont déjà isolées et prêtes à être réutilisées).
+- Édition de deal, signalement de deal expiré par la communauté, pagination/scroll infini si le catalogue grandit.
 
 ## Choix techniques
-- **Diffusion des uploads via `GET /api/uploads/[filename]`** : fonctionne de façon fiable en `next dev` comme en `next start` (contrairement aux fichiers ajoutés à chaud dans `public/`), avec validation stricte par regex UUID + extension et en-tête `nosniff`.
-- **Upload + création atomiques dans `POST /api/deals`** : évite les fichiers orphelins si la validation Zod ou l'insertion Prisma échoue.
-- **Mode hybride T3 Code** : implémentation directe pour la cohérence design/concision + revue sécurité déléguée à Codex sur les étapes sensibles.
+- **Mode Hybride T3 Code** : implémentation directe pour garder un design beige cohérent et un code concis, couplée à 4 revues sécurité/cas limites déléguées à Codex (`gpt-6-luna`) sur les étapes sensibles (5, 6, 8 et audit final 9).
+- **Température friendly sans chiffres (`TemperatureOrb`)** : score entier en base pour le tri *Hot*, rendu éditorial circulaire avec filet fin progressif et icônes vectorielles (`Flame` / `Sparkles` / `Snowflake`).
+- **Sécurité serveur** : Zod sur toutes les entrées, `scryptSync` pour les mots de passe, magic bytes + `nosniff` pour les uploads, contrôle d'appartenance atomique sur les suppressions, validation stricte d'origine sur `callbackUrl` et `http/https` + `rel="noopener noreferrer"` sur les liens marchands.
 
 ## Problèmes connus
-- En production avec stockage distribué (ex. Vercel), le stockage disque local `uploads/` devra être remplacé par un stockage objet (S3/R2) — suffisant et propre pour la V1 locale SQLite.
-- Les votes, commentaires, filtres avancés et favoris/profil arrivent aux étapes 6 à 9.
+- Le stockage des images dans `uploads/` et SQLite (`prisma/dev.db`) est pensé pour la V1 locale / mono-serveur ; une migration vers S3/R2 + Postgres est recommandée avant mise en production serverless.

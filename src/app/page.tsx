@@ -2,6 +2,7 @@ import Link from "next/link";
 import { CategoryPills } from "@/components/category-pills";
 import { DealCard } from "@/components/deal-card";
 import { FeedToolbar } from "@/components/feed-toolbar";
+import { getCurrentUser } from "@/lib/auth-helpers";
 import { getCategoryLabel } from "@/lib/deals";
 import { getHomeFeedDeals } from "@/lib/deals-queries";
 import { parseFeedFilters, type RawFeedSearchParams } from "@/lib/feed-filters";
@@ -13,10 +14,13 @@ export default async function HomePage({
 }: {
   searchParams: Promise<RawFeedSearchParams>;
 }) {
-  const params = await searchParams;
+  const [params, currentUser] = await Promise.all([
+    searchParams,
+    getCurrentUser(),
+  ]);
   const filters = parseFeedFilters(params);
-  const { deals, availableBrands, availableSizes, now } =
-    await getHomeFeedDeals(filters);
+  const { deals, availableBrands, availableSizes, favoriteIds, now } =
+    await getHomeFeedDeals(filters, currentUser?.id);
 
   const countLabel =
     deals.length > 1 ? `${deals.length} offres` : `${deals.length} offre`;
@@ -78,7 +82,13 @@ export default async function HomePage({
           className="grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 lg:grid-cols-4"
         >
           {deals.map((deal) => (
-            <DealCard key={deal.id} deal={deal} now={now} />
+            <DealCard
+              key={deal.id}
+              deal={deal}
+              now={now}
+              isFavorited={favoriteIds.has(deal.id)}
+              isAuthenticated={Boolean(currentUser)}
+            />
           ))}
         </section>
       )}

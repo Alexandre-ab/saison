@@ -1,0 +1,149 @@
+import Link from "next/link";
+import { Bookmark, Plus, Sparkles } from "lucide-react";
+import { DealCard } from "@/components/deal-card";
+import { DeleteDealButton } from "@/components/delete-deal-button";
+import { buttonVariants } from "@/components/ui/button";
+import { requireUserForPage } from "@/lib/auth-helpers";
+import { getUserProfileData } from "@/lib/deals-queries";
+import { cn } from "@/lib/utils";
+
+export const dynamic = "force-dynamic";
+
+export default async function ProfilePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string | string[] }>;
+}) {
+  const user = await requireUserForPage("/profile");
+  const params = await searchParams;
+  const rawTab = Array.isArray(params.tab) ? params.tab[0] : params.tab;
+  const activeTab = rawTab === "favorites" ? "favorites" : "posted";
+
+  const { postedDeals, favoriteDeals, favoriteIds, now } =
+    await getUserProfileData(user.id);
+
+  const initial = user.name.charAt(0).toUpperCase();
+
+  return (
+    <div className="space-y-8">
+      {/* Carte profil */}
+      <section className="flex flex-col justify-between gap-5 rounded-3xl border border-border bg-surface p-6 sm:flex-row sm:items-center sm:p-8">
+        <div className="flex items-center gap-4">
+          <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-surface-muted text-xl font-bold text-foreground">
+            {initial}
+          </span>
+          <div className="min-w-0">
+            <h1 className="truncate text-2xl font-bold tracking-tight">
+              {user.name}
+            </h1>
+            <p className="truncate text-sm text-muted">{user.email}</p>
+          </div>
+        </div>
+
+        <Link
+          href="/deals/new"
+          className={cn(
+            buttonVariants({ variant: "primary", size: "md" }),
+            "self-start sm:self-auto"
+          )}
+        >
+          <Plus className="h-4 w-4" strokeWidth={2} />
+          Publier un deal
+        </Link>
+      </section>
+
+      {/* Onglets Deals publiés / Favoris */}
+      <nav aria-label="Sections du profil" className="flex items-center gap-2">
+        <Link
+          href="/profile?tab=posted"
+          className={cn(
+            "inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-medium transition-colors",
+            activeTab === "posted"
+              ? "border-foreground bg-foreground text-surface"
+              : "border-border bg-surface text-muted hover:text-foreground"
+          )}
+        >
+          <Sparkles className="h-3.5 w-3.5" strokeWidth={1.75} />
+          <span>Mes deals publiés</span>
+          <span className="rounded-full bg-current/15 px-1.5 py-0.2 text-[11px]">
+            {postedDeals.length}
+          </span>
+        </Link>
+
+        <Link
+          href="/profile?tab=favorites"
+          className={cn(
+            "inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-medium transition-colors",
+            activeTab === "favorites"
+              ? "border-foreground bg-foreground text-surface"
+              : "border-border bg-surface text-muted hover:text-foreground"
+          )}
+        >
+          <Bookmark className="h-3.5 w-3.5" strokeWidth={1.75} />
+          <span>Mes favoris</span>
+          <span className="rounded-full bg-current/15 px-1.5 py-0.2 text-[11px]">
+            {favoriteDeals.length}
+          </span>
+        </Link>
+      </nav>
+
+      {/* Contenu */}
+      {activeTab === "posted" ? (
+        postedDeals.length === 0 ? (
+          <div className="rounded-3xl border border-border bg-surface p-10 text-center">
+            <p className="text-sm text-muted">
+              Tu n&apos;as pas encore publié de bon plan.
+            </p>
+            <Link
+              href="/deals/new"
+              className={cn(buttonVariants({ variant: "primary", size: "sm" }), "mt-4")}
+            >
+              Partager mon premier deal
+            </Link>
+          </div>
+        ) : (
+          <section className="grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 lg:grid-cols-4">
+            {postedDeals.map((deal) => (
+              <div key={deal.id} className="flex flex-col gap-2">
+                <DealCard
+                  deal={deal}
+                  now={now}
+                  isFavorited={favoriteIds.has(deal.id)}
+                  isAuthenticated
+                />
+                <div className="flex justify-end">
+                  <DeleteDealButton dealId={deal.id} />
+                </div>
+              </div>
+            ))}
+          </section>
+        )
+      ) : favoriteDeals.length === 0 ? (
+        <div className="rounded-3xl border border-border bg-surface p-10 text-center">
+          <p className="text-sm text-muted">
+            Aucun favori enregistré pour l&apos;instant. Clique sur l&apos;icône
+            signet d&apos;un deal pour le garder de côté.
+          </p>
+          <Link
+            href="/"
+            className={cn(buttonVariants({ variant: "outline", size: "sm" }), "mt-4")}
+          >
+            Explorer les deals
+          </Link>
+        </div>
+      ) : (
+        <section className="grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 lg:grid-cols-4">
+          {favoriteDeals.map((deal) => (
+            <DealCard
+              key={deal.id}
+              deal={deal}
+              now={now}
+              isFavorited
+              isAuthenticated
+            />
+          ))}
+        </section>
+      )}
+    </div>
+  );
+}

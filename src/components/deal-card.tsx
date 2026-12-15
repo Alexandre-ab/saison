@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { Tag } from "lucide-react";
 import { ExpirationBadge } from "@/components/expiration-badge";
+import { FavoriteButton } from "@/components/favorite-button";
 import { TemperatureOrb } from "@/components/temperature-orb";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -26,7 +27,19 @@ export interface DealCardItem {
   temperature: number;
 }
 
-export function DealCard({ deal, now }: { deal: DealCardItem; now: Date }) {
+interface DealCardProps {
+  deal: DealCardItem;
+  now: Date;
+  isFavorited?: boolean;
+  isAuthenticated?: boolean;
+}
+
+export function DealCard({
+  deal,
+  now,
+  isFavorited = false,
+  isAuthenticated = false,
+}: DealCardProps) {
   const discount = calculateDiscountPercent(
     deal.originalPriceCents,
     deal.promoPriceCents
@@ -34,26 +47,31 @@ export function DealCard({ deal, now }: { deal: DealCardItem; now: Date }) {
   const expiration = getExpirationInfo(deal.expiresAt, now);
 
   return (
-    <Link
-      href={`/deals/${deal.id}`}
+    <article
       className={cn(
-        "group flex flex-col overflow-hidden rounded-2xl border border-border bg-surface transition-all duration-200 hover:-translate-y-0.5 hover:border-foreground/20 hover:shadow-[0_8px_24px_rgba(30,26,22,0.06)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/30",
+        "group relative flex flex-col overflow-hidden rounded-2xl border border-border bg-surface transition-all duration-200 hover:-translate-y-0.5 hover:border-foreground/20 hover:shadow-[0_8px_24px_rgba(30,26,22,0.06)]",
         expiration.isExpired && "opacity-60"
       )}
     >
       <div className="relative aspect-[3/4] w-full overflow-hidden bg-surface-muted">
-        <Image
-          src={deal.imageUrl}
-          alt={`${deal.brand} — ${deal.title}`}
-          fill
-          sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
-          className={cn(
-            "object-cover transition-transform duration-300 group-hover:scale-[1.03]",
-            expiration.isExpired && "grayscale"
-          )}
-        />
+        <Link
+          href={`/deals/${deal.id}`}
+          aria-label={`Voir le deal ${deal.brand} ${deal.title}`}
+          className="block h-full w-full"
+        >
+          <Image
+            src={deal.imageUrl}
+            alt={`${deal.brand} — ${deal.title}`}
+            fill
+            sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+            className={cn(
+              "object-cover transition-transform duration-300 group-hover:scale-[1.03]",
+              expiration.isExpired && "grayscale"
+            )}
+          />
+        </Link>
 
-        <div className="absolute inset-x-2.5 top-2.5 flex items-center justify-between gap-2 sm:inset-x-3 sm:top-3">
+        <div className="pointer-events-none absolute inset-x-2.5 top-2.5 flex items-center justify-between gap-2 sm:inset-x-3 sm:top-3">
           {expiration.isExpired ? (
             <Badge variant="expired">Expiré</Badge>
           ) : discount > 0 ? (
@@ -64,9 +82,20 @@ export function DealCard({ deal, now }: { deal: DealCardItem; now: Date }) {
 
           <TemperatureOrb score={deal.temperature} />
         </div>
+
+        <FavoriteButton
+          dealId={deal.id}
+          initialFavorited={isFavorited}
+          isAuthenticated={isAuthenticated}
+          variant="icon"
+          className="absolute bottom-2.5 right-2.5 z-10 sm:bottom-3 sm:right-3"
+        />
       </div>
 
-      <div className="flex flex-1 flex-col justify-between gap-2.5 p-3 sm:gap-3 sm:p-4">
+      <Link
+        href={`/deals/${deal.id}`}
+        className="flex flex-1 flex-col justify-between gap-2.5 p-3 sm:gap-3 sm:p-4"
+      >
         <div className="space-y-1">
           <div className="flex items-center justify-between gap-2 text-[10px] font-medium uppercase tracking-wider text-muted sm:text-[11px]">
             <span className="truncate">{deal.brand}</span>
@@ -103,7 +132,7 @@ export function DealCard({ deal, now }: { deal: DealCardItem; now: Date }) {
             )}
           </div>
         </div>
-      </div>
-    </Link>
+      </Link>
+    </article>
   );
 }
