@@ -1,4 +1,5 @@
 import { PrismaClient } from "@prisma/client";
+import { hashPassword } from "../src/lib/password";
 
 const prisma = new PrismaClient();
 
@@ -7,24 +8,25 @@ const DAY = 24 * HOUR;
 
 async function main() {
   const now = Date.now();
+  const demoPasswordHash = hashPassword("dripdeals123");
 
   const camille = await prisma.user.upsert({
     where: { email: "camille@dripdeals.local" },
-    update: {},
+    update: { passwordHash: demoPasswordHash },
     create: {
       name: "Camille",
       email: "camille@dripdeals.local",
-      passwordHash: "seed-placeholder-not-for-login",
+      passwordHash: demoPasswordHash,
     },
   });
 
   const alex = await prisma.user.upsert({
     where: { email: "alex@dripdeals.local" },
-    update: {},
+    update: { passwordHash: demoPasswordHash },
     create: {
       name: "Alex",
       email: "alex@dripdeals.local",
-      passwordHash: "seed-placeholder-not-for-login",
+      passwordHash: demoPasswordHash,
     },
   });
 
