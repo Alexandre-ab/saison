@@ -11,14 +11,14 @@
 - **Étape 4 — Page détail d'un deal (`/deals/[id]`)**
   - Page détail 2 colonnes + 404, lien boutique sécurisé `rel="noopener noreferrer"`, copie du code promo en un clic, offres similaires à comparer.
 - **Étape 5 — Publication d'un deal (`/deals/new`) + upload photo sécurisé**
-  - Page protégée `/deals/new` (`requireUserForPage`) et bouton **« Publier »** dans `SiteHeader`.
-  - Formulaire `NewDealForm` (`src/components/new-deal-form.tsx`) : aperçu photo local, sélecteur de tailles adapté à la catégorie (`36–47` Sneakers, `XS–XXL` vêtements, `Taille unique` Accessoires), calcul `-XX%` en direct, langue FR/EN, code promo et expiration optionnels.
-  - Endpoint protégé `POST /api/deals` (`src/app/api/deals/route.ts`) avec validation Zod complète (`src/lib/deal-schemas.ts`) et rejet précoce `413` sur requête trop volumineuse.
-  - Upload sécurisé (`src/lib/upload.ts`) : contrôle des **magic bytes** (JPEG / PNG / WebP uniquement, SVG rejeté), limite 5 Mo, nommage UUID aléatoire dans `uploads/` (ignoré par git), nettoyage automatique si erreur DB, diffusion via `GET /api/uploads/[filename]` avec `X-Content-Type-Options: nosniff`.
-  - Revue sécurité & cas limites effectuée en mode hybride (Codex) : durcissement du minimum `0,01 €` et vérification précoce `Content-Length` avant `request.formData()`.
+  - Page protégée `/deals/new`, bouton « Publier », formulaire avec tailles dynamiques, aperçu photo, `POST /api/deals`, contrôle magic bytes (`src/lib/upload.ts`), diffusion `GET /api/uploads/[filename]` (`nosniff`), revue Codex appliquée.
+- **Étape 6 — Votes Chaud / Froid et température circulaire**
+  - Validation Zod & logique pure de transition de vote (`src/lib/vote-schemas.ts`, `src/lib/vote-schemas.test.ts`).
+  - Endpoint protégé `POST /api/deals/[id]/vote` (`src/app/api/deals/[id]/vote/route.ts`) avec transaction Prisma + contrôle optimiste (`deleteMany`/`updateMany` conditionné sur la valeur précédente) empêchant toute dérive de score sous double-clic concurrent, blocage sur offres expirées.
+  - Composant `VoteControls` (`src/components/vote-controls.tsx`) intégré sur `/deals/[id]` : boutons **Chaud / Froid** avec micro-animation, garde `useRef`, `aria-busy`, redirection `/login` si déconnecté, toujours **sans aucun chiffre affiché** (uniquement le médaillon circulaire `TemperatureOrb` + label friendly).
+  - Revue hybride Codex appliquée (garde synchrone `useRef`, `count === 1` atomique sur update/delete, `aria-busy` et resync sur `409`).
 
 ## Reste à faire
-- **Étape 6** : Votes Chaud (🔥) / Froid (❄️) avec 1 vote par utilisateur/deal et micro-animations.
 - **Étape 7** : Commentaires communautaires sur la page détail.
 - **Étape 8** : Tri (Hot / Nouveaux / Expire bientôt), filtres combinables (catégorie, marque, taille, prix, recherche) synchronisés dans l'URL.
 - **Étape 9** : Favoris, page Profil (`/profile`) et finitions qualité/tests V1.

@@ -6,8 +6,10 @@ import { CopyPromoCode } from "@/components/copy-promo-code";
 import { DealCard } from "@/components/deal-card";
 import { ExpirationBadge } from "@/components/expiration-badge";
 import { TemperatureOrb } from "@/components/temperature-orb";
+import { VoteControls } from "@/components/vote-controls";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
+import { getCurrentUser } from "@/lib/auth-helpers";
 import {
   calculateDiscountPercent,
   formatPriceEur,
@@ -15,7 +17,6 @@ import {
   getCategoryLabel,
   getExpirationInfo,
   getSafeExternalUrl,
-  getTemperatureTier,
   parseSizes,
 } from "@/lib/deals";
 import { getDealDetail } from "@/lib/deals-queries";
@@ -29,20 +30,20 @@ export default async function DealDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const result = await getDealDetail(id);
+  const currentUser = await getCurrentUser();
+  const result = await getDealDetail(id, currentUser?.id);
 
   if (!result) {
     notFound();
   }
 
-  const { deal, related, now } = result;
+  const { deal, related, userVote, now } = result;
   const discount = calculateDiscountPercent(
     deal.originalPriceCents,
     deal.promoPriceCents
   );
   const savingsCents = Math.max(0, deal.originalPriceCents - deal.promoPriceCents);
   const expiration = getExpirationInfo(deal.expiresAt, now);
-  const tier = getTemperatureTier(deal.temperature);
   const sizes = parseSizes(deal.sizes);
   const safeShopUrl = getSafeExternalUrl(deal.shopUrl);
 
@@ -123,7 +124,7 @@ export default async function DealDetailPage({
             </div>
 
             {/* Bloc prix comparateur */}
-            <div className="flex flex-wrap items-end justify-between gap-4 border-y border-border/80 py-5">
+            <div className="space-y-4 border-y border-border/80 py-5">
               <div className="space-y-1">
                 <div className="flex items-baseline gap-3">
                   <span className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
@@ -143,12 +144,13 @@ export default async function DealDetailPage({
                 )}
               </div>
 
-              <div className="flex items-center gap-2 rounded-full border border-border bg-background px-3 py-1.5">
-                <TemperatureOrb score={deal.temperature} className="h-7 w-7" />
-                <span className="text-xs font-medium text-foreground">
-                  {tier.label}
-                </span>
-              </div>
+              <VoteControls
+                dealId={deal.id}
+                initialTemperature={deal.temperature}
+                initialUserVote={userVote}
+                isAuthenticated={Boolean(currentUser)}
+                isExpired={expiration.isExpired}
+              />
             </div>
 
             {/* Tailles disponibles */}
