@@ -1,5 +1,10 @@
 import { prisma } from "@/lib/prisma";
-import { type CategoryValue, sortDealsActiveFirst } from "@/lib/deals";
+import { SIZES_BY_CATEGORY } from "@/lib/deals";
+import {
+  filterFeedDeals,
+  sortFeedDeals,
+  type FeedFilters,
+} from "@/lib/feed-filters";
 import { type VoteValue } from "@/lib/vote-schemas";
 
 const dealCardSelect = {
@@ -8,23 +13,45 @@ const dealCardSelect = {
   brand: true,
   category: true,
   language: true,
+  sizes: true,
   originalPriceCents: true,
   promoPriceCents: true,
   promoCode: true,
   imageUrl: true,
   expiresAt: true,
   temperature: true,
+  createdAt: true,
 } as const;
 
-export async function getHomeFeedDeals(category?: CategoryValue) {
+export async function getHomeFeedDeals(filters: FeedFilters) {
   const now = new Date();
-  const deals = await prisma.deal.findMany({
-    where: category ? { category } : undefined,
-    orderBy: [{ temperature: "desc" }, { createdAt: "desc" }],
+  const allDeals = await prisma.deal.findMany({
     select: dealCardSelect,
+    orderBy: { createdAt: "desc" },
   });
 
-  return { deals: sortDealsActiveFirst(deals, now), now };
+  const brandPool = filters.category
+    ? allDeals.filter((d) => d.category === filters.category)
+    : allDeals;
+
+  const availableBrands = Array.from(
+    new Set(brandPool.map((deal) => deal.brand))
+  ).sort((a, b) => a.localeCompare(b, "fr"));
+
+  const availableSizes: string[] = filters.category
+    ? [...SIZES_BY_CATEGORY[filters.category]]
+    : Array.from(
+        new Set([
+          ...SIZES_BY_CATEGORY.streetwear,
+          ...SIZES_BY_CATEGORY.sneakers,
+          ...SIZES_BY_CATEGORY.accessoires,
+        ])
+      );
+
+  const filtered = filterFeedDeals(allDeals, filters);
+  const deals = sortFeedDeals(filtered, filters.sort, now);
+
+  return { deals, availableBrands, availableSizes, now };
 }
 
 export async function getDealDetail(id: string, currentUserId?: string) {
@@ -33,9 +60,7 @@ export async function getDealDetail(id: string, currentUserId?: string) {
     where: { id },
     select: {
       ...dealCardSelect,
-      sizes: true,
       shopUrl: true,
-      createdAt: true,
       author: {
         select: { id: true, name: true },
       },
@@ -84,7 +109,6 @@ export async function getDealDetail(id: string, currentUserId?: string) {
     author: item.user,
   }));
 
-  // Privilégie la même catégorie tout en complétant jusqu'à 4 offres à comparer
   const sameCategory = relatedRaw.filter((d) => d.category === deal.category);
   const others = relatedRaw.filter((d) => d.category !== deal.category);
   const related = [...sameCategory, ...others].slice(0, 4);

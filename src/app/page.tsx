@@ -1,30 +1,44 @@
 import Link from "next/link";
 import { CategoryPills } from "@/components/category-pills";
 import { DealCard } from "@/components/deal-card";
-import { getCategoryLabel, parseCategoryFilter } from "@/lib/deals";
+import { FeedToolbar } from "@/components/feed-toolbar";
+import { getCategoryLabel } from "@/lib/deals";
 import { getHomeFeedDeals } from "@/lib/deals-queries";
+import { parseFeedFilters, type RawFeedSearchParams } from "@/lib/feed-filters";
 
 export const dynamic = "force-dynamic";
 
 export default async function HomePage({
   searchParams,
 }: {
-  searchParams: Promise<{ category?: string }>;
+  searchParams: Promise<RawFeedSearchParams>;
 }) {
   const params = await searchParams;
-  const activeCategory = parseCategoryFilter(params.category);
-  const { deals, now } = await getHomeFeedDeals(activeCategory);
+  const filters = parseFeedFilters(params);
+  const { deals, availableBrands, availableSizes, now } =
+    await getHomeFeedDeals(filters);
 
   const countLabel =
     deals.length > 1 ? `${deals.length} offres` : `${deals.length} offre`;
 
+  const hasFilters = Boolean(
+    filters.category ||
+      filters.brand ||
+      filters.size ||
+      filters.minPrice !== undefined ||
+      filters.maxPrice !== undefined ||
+      filters.q
+  );
+
+  const filterKey = JSON.stringify(filters);
+
   return (
-    <div className="space-y-6 sm:space-y-8">
-      <section className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+    <div className="space-y-5 sm:space-y-7">
+      <section className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="space-y-1">
           <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
-            {activeCategory
-              ? getCategoryLabel(activeCategory)
+            {filters.category
+              ? getCategoryLabel(filters.category)
               : "Les deals du moment"}
           </h1>
           <p className="text-sm text-muted">
@@ -37,17 +51,24 @@ export default async function HomePage({
         </span>
       </section>
 
-      <CategoryPills activeCategory={activeCategory} />
+      <CategoryPills filters={filters} />
+
+      <FeedToolbar
+        key={filterKey}
+        filters={filters}
+        availableBrands={availableBrands}
+        availableSizes={availableSizes}
+      />
 
       {deals.length === 0 ? (
         <div className="rounded-2xl border border-border bg-surface p-10 text-center text-sm text-muted">
-          <p>Aucune offre dans cette catégorie pour le moment.</p>
-          {activeCategory && (
+          <p>Aucune offre ne correspond à tes critères pour le moment.</p>
+          {hasFilters && (
             <Link
               href="/"
               className="mt-3 inline-block font-medium text-foreground underline underline-offset-4"
             >
-              Voir toutes les offres
+              Réinitialiser les filtres
             </Link>
           )}
         </div>

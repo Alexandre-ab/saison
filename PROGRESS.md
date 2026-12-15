@@ -21,9 +21,12 @@
   - Validation Zod (`src/lib/comment-schemas.ts`, `src/lib/comment-schemas.test.ts`).
   - Routes protégées `POST /api/deals/[id]/comments` et `DELETE /api/comments/[commentId]` (contrôle atomique d'appartenance empêchant toute suppression par un tiers).
   - Composant `CommentsSection` (`src/components/comments-section.tsx`) intégré sur `/deals/[id]` avec compteur, formulaire connecté, suppression de ses propres commentaires et exemples FR/EN dans le seed.
+- **Étape 8 — Tri, filtres combinables et recherche**
+  - Logique pure & testée (`src/lib/feed-filters.ts`, `src/lib/feed-filters.test.ts`) : tris **Hot** (pondéré fraîcheur), **Nouveaux** et **Expire bientôt** (deals expirés toujours grisés en fin de liste), filtres combinables catégorie / marque / taille / fourchette de prix / recherche texte insensible aux accents, tous synchronisés dans l'URL.
+  - Composant `FeedToolbar` (`src/components/feed-toolbar.tsx`) : barre de recherche, sélecteur de tri, panneau de filtres pliable compact (desktop & mobile) et puces de filtres actifs supprimables en un clic.
+  - Revue hybride Codex appliquée : gestion sûre des `searchParams` répétés (`string | string[]`) et bornes de prix partagées client/serveur.
 
 ## Reste à faire
-- **Étape 8** : Tri (Hot / Nouveaux / Expire bientôt), filtres combinables (catégorie, marque, taille, prix, recherche) synchronisés dans l'URL.
 - **Étape 9** : Favoris, page Profil (`/profile`) et finitions qualité/tests V1.
 
 ## Choix techniques

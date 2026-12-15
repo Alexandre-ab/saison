@@ -3,16 +3,14 @@
 import { useState } from "react";
 import Link from "next/link";
 import { ChevronDown, SlidersHorizontal } from "lucide-react";
-import { CATEGORIES, type CategoryValue, getCategoryLabel } from "@/lib/deals";
+import { CATEGORIES, getCategoryLabel } from "@/lib/deals";
+import { buildFeedHref, type FeedFilters } from "@/lib/feed-filters";
 import { cn } from "@/lib/utils";
 
-export function CategoryPills({
-  activeCategory,
-}: {
-  activeCategory?: CategoryValue;
-}) {
+export function CategoryPills({ filters }: { filters: FeedFilters }) {
   const [open, setOpen] = useState(false);
 
+  const activeCategory = filters.category;
   const activeLabel = activeCategory ? getCategoryLabel(activeCategory) : "Tout";
 
   const pillClass = (active: boolean) =>
@@ -24,9 +22,13 @@ export function CategoryPills({
     );
 
   const items = [
-    { href: "/", label: "Tout", active: !activeCategory },
+    {
+      href: buildFeedHref(filters, { category: undefined, size: undefined }),
+      label: "Tout",
+      active: !activeCategory,
+    },
     ...CATEGORIES.map((category) => ({
-      href: `/?category=${category.value}`,
+      href: buildFeedHref(filters, { category: category.value, size: undefined }),
       label: category.label,
       active: activeCategory === category.value,
     })),
@@ -43,7 +45,10 @@ export function CategoryPills({
           className="flex w-full items-center justify-between rounded-2xl border border-border bg-surface px-4 py-2.5 text-xs font-medium text-foreground transition-colors hover:border-foreground/25 cursor-pointer"
         >
           <span className="flex items-center gap-2">
-            <SlidersHorizontal className="h-3.5 w-3.5 text-muted" strokeWidth={1.75} />
+            <SlidersHorizontal
+              className="h-3.5 w-3.5 text-muted"
+              strokeWidth={1.75}
+            />
             <span className="text-muted">Catégorie :</span>
             <span className="font-semibold text-foreground">{activeLabel}</span>
           </span>
