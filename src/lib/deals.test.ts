@@ -4,6 +4,7 @@ import {
   formatPriceEur,
   getExpirationInfo,
   getTemperatureTier,
+  parseCategoryFilter,
   parseSizes,
   sortDealsActiveFirst,
 } from "./deals";
@@ -67,20 +68,23 @@ describe("getExpirationInfo", () => {
     const expired = new Date("2026-12-15T11:00:00Z");
     expect(getExpirationInfo(expired, now)).toEqual({
       isExpired: true,
+      isUrgent: false,
       label: "Expiré",
     });
   });
 
-  it("affiche les heures ou jours restants", () => {
+  it("affiche les heures (urgent) ou jours restants", () => {
     const inFiveHours = new Date("2026-12-15T17:00:00Z");
     const inThreeDays = new Date("2026-12-18T12:00:00Z");
 
     expect(getExpirationInfo(inFiveHours, now)).toEqual({
       isExpired: false,
+      isUrgent: true,
       label: "5 h restantes",
     });
     expect(getExpirationInfo(inThreeDays, now)).toEqual({
       isExpired: false,
+      isUrgent: false,
       label: "3 jours restants",
     });
   });
@@ -88,8 +92,17 @@ describe("getExpirationInfo", () => {
   it("gère l'absence de date d'expiration", () => {
     expect(getExpirationInfo(null, now)).toEqual({
       isExpired: false,
+      isUrgent: false,
       label: null,
     });
+  });
+});
+
+describe("parseCategoryFilter", () => {
+  it("accepte uniquement les catégories connues", () => {
+    expect(parseCategoryFilter("sneakers")).toBe("sneakers");
+    expect(parseCategoryFilter("inconnue")).toBeUndefined();
+    expect(parseCategoryFilter(undefined)).toBeUndefined();
   });
 });
 

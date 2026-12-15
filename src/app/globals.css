@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
   --background: #f6f1ea;
   --surface: #fffdf9;
@@ -12,9 +14,9 @@
 }
 
 .dark {
-  --background: #171512;
-  --surface: #211e1a;
-  --surface-muted: #2c2722;
+  --background: #161411;
+  --surface: #1f1c18;
+  --surface-muted: #2a2520;
   --foreground: #f4efe7;
   --muted: #a89e91;
   --border: #332e28;
@@ -39,4 +41,7 @@ body {
   color: var(--foreground);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
+  transition:
+    background-color 180ms ease,
+    color 180ms ease;
 }

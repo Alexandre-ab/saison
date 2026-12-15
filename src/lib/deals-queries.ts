@@ -1,9 +1,10 @@
 import { prisma } from "@/lib/prisma";
-import { sortDealsActiveFirst } from "@/lib/deals";
+import { type CategoryValue, sortDealsActiveFirst } from "@/lib/deals";
 
-export async function getHomeFeedDeals() {
+export async function getHomeFeedDeals(category?: CategoryValue) {
   const now = new Date();
   const deals = await prisma.deal.findMany({
+    where: category ? { category } : undefined,
     orderBy: [{ temperature: "desc" }, { createdAt: "desc" }],
     select: {
       id: true,
@@ -13,6 +14,7 @@ export async function getHomeFeedDeals() {
       language: true,
       originalPriceCents: true,
       promoPriceCents: true,
+      promoCode: true,
       imageUrl: true,
       expiresAt: true,
       temperature: true,

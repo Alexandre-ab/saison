@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 export const CATEGORIES = [
   { value: "sneakers", label: "Sneakers" },
   { value: "streetwear", label: "Streetwear" },
@@ -7,6 +9,21 @@ export const CATEGORIES = [
 ] as const;
 
 export type CategoryValue = (typeof CATEGORIES)[number]["value"];
+
+const categorySchema = z.enum([
+  "sneakers",
+  "streetwear",
+  "luxe",
+  "sport",
+  "accessoires",
+]);
+
+export function parseCategoryFilter(
+  value: string | undefined
+): CategoryValue | undefined {
+  const result = categorySchema.safeParse(value);
+  return result.success ? result.data : undefined;
+}
 
 export const SIZES_BY_CATEGORY: Record<CategoryValue, readonly string[]> = {
   sneakers: ["36", "37", "38", "39", "40", "41", "42", "43", "44", "45", "46", "47"],
@@ -75,6 +92,7 @@ export function getTemperatureTier(score: number): TemperatureTier {
 
 export interface ExpirationInfo {
   isExpired: boolean;
+  isUrgent: boolean;
   label: string | null;
 }
 
@@ -83,22 +101,23 @@ export function getExpirationInfo(
   now: Date = new Date()
 ): ExpirationInfo {
   if (!expiresAt) {
-    return { isExpired: false, label: null };
+    return { isExpired: false, isUrgent: false, label: null };
   }
 
   const diffMs = expiresAt.getTime() - now.getTime();
   if (diffMs <= 0) {
-    return { isExpired: true, label: "Expiré" };
+    return { isExpired: true, isUrgent: false, label: "Expiré" };
   }
 
   const hours = Math.ceil(diffMs / (60 * 60 * 1000));
   if (hours < 24) {
-    return { isExpired: false, label: `${hours} h restantes` };
+    return { isExpired: false, isUrgent: true, label: `${hours} h restantes` };
   }
 
   const days = Math.ceil(diffMs / (24 * 60 * 60 * 1000));
   return {
     isExpired: false,
+    isUrgent: false,
     label: days === 1 ? "1 jour restant" : `${days} jours restants`,
   };
 }
