@@ -7,8 +7,8 @@
   --foreground: #1e1a16;
   --muted: #6f655a;
   --border: #e5ddd1;
-  --hot: #d94e28;
-  --cold: #4a7c9b;
+  --hot: #b85636;
+  --cold: #5a7b8f;
 }
 
 .dark {
@@ -18,8 +18,8 @@
   --foreground: #f4efe7;
   --muted: #a89e91;
   --border: #332e28;
-  --hot: #f06a43;
-  --cold: #6ba3c4;
+  --hot: #d97a58;
+  --cold: #7fa2b8;
 }
 
 @theme inline {

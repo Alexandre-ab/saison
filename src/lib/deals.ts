@@ -47,28 +47,30 @@ export function formatPriceEur(priceCents: number): string {
 }
 
 export type TemperatureTone = "hot" | "warm" | "mild" | "neutral" | "cold";
+export type TemperatureIcon = "flame" | "sparkle" | "snowflake";
 
 export interface TemperatureTier {
-  emoji: string;
+  icon: TemperatureIcon;
   label: string;
   tone: TemperatureTone;
   fillRatio: number;
+  filled: boolean;
 }
 
 export function getTemperatureTier(score: number): TemperatureTier {
   if (score >= 25) {
-    return { emoji: "🔥", label: "Pépite", tone: "hot", fillRatio: 1 };
+    return { icon: "flame", label: "Pépite", tone: "hot", fillRatio: 1, filled: true };
   }
   if (score >= 10) {
-    return { emoji: "🔥", label: "Très chaud", tone: "warm", fillRatio: 0.68 };
+    return { icon: "flame", label: "Très chaud", tone: "warm", fillRatio: 0.68, filled: false };
   }
   if (score >= 1) {
-    return { emoji: "🔥", label: "Chaud", tone: "mild", fillRatio: 0.35 };
+    return { icon: "flame", label: "Chaud", tone: "mild", fillRatio: 0.35, filled: false };
   }
   if (score === 0) {
-    return { emoji: "✨", label: "Nouveau", tone: "neutral", fillRatio: 0 };
+    return { icon: "sparkle", label: "Nouveau", tone: "neutral", fillRatio: 0, filled: false };
   }
-  return { emoji: "❄️", label: "Froid", tone: "cold", fillRatio: 0.65 };
+  return { icon: "snowflake", label: "Froid", tone: "cold", fillRatio: 0.65, filled: false };
 }
 
 export interface ExpirationInfo {

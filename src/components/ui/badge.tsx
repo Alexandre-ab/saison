@@ -9,11 +9,12 @@ const badgeVariants = cva(
       variant: {
         default: "bg-foreground text-surface",
         subtle: "bg-surface-muted text-foreground",
-        discount: "bg-foreground/90 text-surface backdrop-blur-sm",
-        hot: "bg-surface/90 text-hot border border-hot/20 backdrop-blur-sm",
-        cold: "bg-surface/90 text-cold border border-cold/20 backdrop-blur-sm",
-        neutral: "bg-surface/90 text-foreground border border-border backdrop-blur-sm",
-        expired: "bg-muted/90 text-surface backdrop-blur-sm",
+        discount:
+          "bg-surface/85 text-foreground border border-foreground/10 backdrop-blur-md",
+        hot: "bg-surface/85 text-hot border border-hot/20 backdrop-blur-md",
+        cold: "bg-surface/85 text-cold border border-cold/20 backdrop-blur-md",
+        neutral: "bg-surface/85 text-foreground border border-border backdrop-blur-md",
+        expired: "bg-surface/80 text-muted border border-border backdrop-blur-md",
       },
     },
     defaultVariants: {

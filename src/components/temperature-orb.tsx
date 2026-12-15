@@ -1,7 +1,8 @@
+import { Flame, Snowflake, Sparkles } from "lucide-react";
 import { getTemperatureTier } from "@/lib/deals";
 import { cn } from "@/lib/utils";
 
-const RADIUS = 15;
+const RADIUS = 14;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 
 export function TemperatureOrb({
@@ -14,55 +15,74 @@ export function TemperatureOrb({
   const tier = getTemperatureTier(score);
   const dashOffset = CIRCUMFERENCE * (1 - tier.fillRatio);
 
-  const ringColor =
+  const toneStyle =
     tier.tone === "cold"
-      ? "stroke-cold"
+      ? { ring: "stroke-cold/80", icon: "text-cold" }
       : tier.tone === "neutral"
-        ? "stroke-border"
-        : "stroke-hot";
+        ? { ring: "stroke-border", icon: "text-muted" }
+        : tier.tone === "mild"
+          ? { ring: "stroke-hot/55", icon: "text-hot/80" }
+          : { ring: "stroke-hot/85", icon: "text-hot" };
 
   return (
     <span
       title={tier.label}
       aria-label={`Température : ${tier.label}`}
       className={cn(
-        "relative inline-flex h-9 w-9 items-center justify-center rounded-full bg-surface/92 shadow-sm backdrop-blur-sm transition-transform duration-200 group-hover:scale-105",
-        tier.tone === "hot" && "ring-2 ring-hot/25",
-        tier.tone === "cold" && "ring-1 ring-cold/20",
+        "relative inline-flex h-8 w-8 items-center justify-center rounded-full bg-surface/82 shadow-[0_1px_4px_rgba(30,26,22,0.06)] backdrop-blur-md transition-transform duration-200 group-hover:scale-105",
         className
       )}
     >
       <svg
-        viewBox="0 0 36 36"
+        viewBox="0 0 32 32"
         className="absolute inset-0 h-full w-full -rotate-90"
         aria-hidden="true"
       >
         <circle
-          cx="18"
-          cy="18"
+          cx="16"
+          cy="16"
           r={RADIUS}
           fill="none"
-          strokeWidth="2.5"
-          className="stroke-border/80"
+          strokeWidth="1.4"
+          className="stroke-foreground/10"
         />
         {tier.fillRatio > 0 && (
           <circle
-            cx="18"
-            cy="18"
+            cx="16"
+            cy="16"
             r={RADIUS}
             fill="none"
-            strokeWidth="2.5"
+            strokeWidth="1.5"
             strokeLinecap="round"
             strokeDasharray={CIRCUMFERENCE}
             strokeDashoffset={dashOffset}
-            className={ringColor}
+            className={toneStyle.ring}
           />
         )}
       </svg>
 
-      <span className="relative text-sm leading-none select-none" aria-hidden="true">
-        {tier.emoji}
-      </span>
+      {tier.icon === "flame" && (
+        <Flame
+          className={cn("relative h-3.5 w-3.5", toneStyle.icon)}
+          strokeWidth={1.75}
+          fill={tier.filled ? "currentColor" : "none"}
+          aria-hidden="true"
+        />
+      )}
+      {tier.icon === "sparkle" && (
+        <Sparkles
+          className={cn("relative h-3.5 w-3.5", toneStyle.icon)}
+          strokeWidth={1.75}
+          aria-hidden="true"
+        />
+      )}
+      {tier.icon === "snowflake" && (
+        <Snowflake
+          className={cn("relative h-3.5 w-3.5", toneStyle.icon)}
+          strokeWidth={1.75}
+          aria-hidden="true"
+        />
+      )}
     </span>
   );
 }

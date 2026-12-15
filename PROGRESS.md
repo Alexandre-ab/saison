@@ -22,7 +22,7 @@
 ## Choix techniques
 - **Prisma 6 (`6.19.3`)** : version stable choisie plutôt que `8.0.0-rc`, simple et sans boilerplate pour SQLite.
 - **Prix stockés en centimes (`Int`)** : évite les erreurs d'arrondi flottant sur les calculs de réduction et l'affichage `€`.
-- **Température friendly en rond (`TemperatureOrb`)** : score entier conservé en base pour le tri *Hot*, mais rendu côté UI par un médaillon rond avec anneau de niveau progressif (1/3, 2/3, 100 % chaud terracotta, ou anneau froid glacier) autour d'un emoji unique (`🔥`, `✨`, `❄️`), sans aucun chiffre affiché.
+- **Température friendly en rond (`TemperatureOrb`)** : score entier conservé en base pour le tri *Hot*, mais rendu côté UI par un médaillon rond verre dépoli ivoire avec fin filet circulaire progressif (1,5 px) et icône vectorielle fine (`Flame` / `Sparkles` / `Snowflake`) en tons éditoriaux désaturés (terracotta argile `#B85636`, gris glacier `#5A7B8F`), sans emojis système criards ni chiffres.
 - **Séparation `src/lib/deals.ts` et `src/lib/deals-queries.ts`** : garde les composants serveur purs et facilite la réutilisation future pour les filtres et une éventuelle app mobile.
 
 ## Problèmes connus
