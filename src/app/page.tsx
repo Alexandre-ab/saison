@@ -34,8 +34,6 @@ export default async function HomePage({
       filters.q
   );
 
-  const filterKey = JSON.stringify(filters);
-
   return (
     <div className="space-y-5 sm:space-y-7">
       <section className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -58,7 +56,6 @@ export default async function HomePage({
       <CategoryPills filters={filters} />
 
       <FeedToolbar
-        key={filterKey}
         filters={filters}
         availableBrands={availableBrands}
         availableSizes={availableSizes}

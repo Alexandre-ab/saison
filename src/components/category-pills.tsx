@@ -61,20 +61,31 @@ export function CategoryPills({ filters }: { filters: FeedFilters }) {
           />
         </button>
 
-        {open && (
-          <div className="mt-2 flex flex-wrap gap-2 rounded-2xl border border-border bg-surface p-3">
-            {items.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={() => setOpen(false)}
-                className={pillClass(item.active)}
-              >
-                {item.label}
-              </Link>
-            ))}
+        <div
+          aria-hidden={!open}
+          className={cn(
+            "grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
+            open
+              ? "mt-2 grid-rows-[1fr] opacity-100"
+              : "pointer-events-none grid-rows-[0fr] opacity-0"
+          )}
+        >
+          <div className="overflow-hidden">
+            <div className="flex flex-wrap gap-2 rounded-2xl border border-border bg-surface p-3">
+              {items.map((item) => (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  tabIndex={open ? 0 : -1}
+                  onClick={() => setOpen(false)}
+                  className={pillClass(item.active)}
+                >
+                  {item.label}
+                </Link>
+              ))}
+            </div>
           </div>
-        )}
+        </div>
       </div>
 
       {/* Tablette & desktop : barre directe */}
