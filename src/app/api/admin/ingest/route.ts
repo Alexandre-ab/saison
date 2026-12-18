@@ -1,15 +1,10 @@
 import { NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { getAdminUser, parseAdminEmails } from "@/lib/admin";
-import { adminGuard, readJson } from "@/lib/admin-api";
+import { adminGuard, hasIngestBearer, readJson } from "@/lib/admin-api";
 import { stripThirdPartyTracking } from "@/lib/affiliate";
 import { getCloudflareEnv } from "@/lib/cloudflare";
-import {
-  ingestBatchSchema,
-  isDiscountHighEnough,
-  verifyIngestBearerToken,
-  type IngestItem,
-} from "@/lib/ingest";
+import { ingestBatchSchema, isDiscountHighEnough, type IngestItem } from "@/lib/ingest";
 import { getPrisma } from "@/lib/prisma";
 
 type PrismaClient = Awaited<ReturnType<typeof getPrisma>>;
@@ -71,10 +66,7 @@ async function resolveEditorialAuthorId(
 
 export async function POST(request: Request) {
   const cfEnv = await getCloudflareEnv();
-  const tokenOk = verifyIngestBearerToken(
-    request.headers.get("authorization"),
-    cfEnv?.INGEST_SECRET ?? process.env.INGEST_SECRET
-  );
+  const tokenOk = await hasIngestBearer(request);
   const adminUser = tokenOk ? null : await getAdminUser();
   if (!tokenOk && !adminUser) {
     return (await adminGuard()) ?? NextResponse.json({ error: "Non autorisé." }, { status: 401 });
@@ -92,7 +84,7 @@ export async function POST(request: Request) {
   let skippedLowDiscount = 0;
   const candidates: (IngestItem & { cleanUrl: string })[] = [];
   for (const item of parsed.data.items) {
-    if (!isDiscountHighEnough(item)) {
+    if (!isDiscountHighEnough(item, parsed.data.minDiscount)) {
       skippedLowDiscount++;
       continue;
     }

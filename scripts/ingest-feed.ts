@@ -1,77 +1,167 @@
 /**
- * Import d'un flux produit OFFICIEL (export CSV/JSON fourni par un réseau d'affiliation
- * ou un marchand partenaire) vers la file de validation /admin. Aucun scraping :
+ * Import de flux produit OFFICIELS (exports CSV / CSV.gz / JSON fournis par un réseau
+ * d'affiliation ou un marchand partenaire) vers la file de validation /admin. Aucun scraping :
  * le script ne lit qu'un fichier local ou l'URL https:// d'un flux autorisé.
  *
- * Usage : INGEST_SECRET=... npm run feed:ingest -- <fichier.csv|fichier.json|https://…> [préfixe-id]
+ * Usage :
+ *   INGEST_SECRET=... npm run feed:ingest -- <fichier.csv|.csv.gz|.json|https://…> [préfixe-id]
+ *   INGEST_SECRET=... SAISON_URL=https://… npm run feed:ingest -- --all
+ *     → synchronise toutes les sources actives enregistrées dans /admin
  */
 import { readFile } from "node:fs/promises";
-import { parseCsv } from "../src/lib/feed-csv";
-import { ingestItemSchema, normalizeFeedRow } from "../src/lib/ingest";
+import { gunzipSync } from "node:zlib";
+import { parseFeedRecords } from "../src/lib/feed-csv";
+import { isSafeFeedUrl } from "../src/lib/feed-source-schemas";
+import { MIN_FEED_DISCOUNT_PERCENT, prepareFeedItems } from "../src/lib/ingest";
 
 const BATCH_SIZE = 50;
+const MAX_DOWNLOAD_BYTES = 100 * 1024 * 1024;
+const MAX_DECOMPRESSED_BYTES = 512 * 1024 * 1024;
+const MAX_REDIRECTS = 3;
+
+type Totals = { created: number; skippedDuplicate: number; skippedLowDiscount: number };
+type FeedSource = { id: string; name: string; url: string; minDiscount: number; active: boolean };
+
+const secret = process.env.INGEST_SECRET ?? "";
+const baseUrl = process.env.SAISON_URL ?? "http://localhost:3000";
+const authHeaders = { "Content-Type": "application/json", Authorization: `Bearer ${secret}` };
+
+/** Décompresse si le contenu commence par les octets magiques gzip (1f 8b) — ex. flux Awin `.csv.gz`. */
+function decode(bytes: Buffer): string {
+  const isGzip = bytes[0] === 0x1f && bytes[1] === 0x8b;
+  return (isGzip ? gunzipSync(bytes, { maxOutputLength: MAX_DECOMPRESSED_BYTES }) : bytes).toString("utf8");
+}
+
+const looksJson = (path: string) => /\.json(\.gz)?(\?|$)/i.test(path);
+
+async function readBoundedResponse(res: Response): Promise<Buffer> {
+  if (!res.body) return Buffer.alloc(0);
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_DOWNLOAD_BYTES) {
+        await reader.cancel();
+        throw new Error("Flux trop volumineux (> 100 Mo).");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return Buffer.concat(chunks);
+}
+
+async function fetchSafeFeed(initialUrl: string): Promise<Response> {
+  let currentUrl = initialUrl;
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
+    if (!isSafeFeedUrl(currentUrl)) {
+      throw new Error("Seules les URL https:// publiques de flux officiels sont acceptées.");
+    }
+    const res = await fetch(currentUrl, {
+      redirect: "manual",
+      headers: { Accept: "application/json, text/csv, application/gzip, */*" },
+    });
+    if (res.status >= 300 && res.status < 400) {
+      const location = res.headers.get("location");
+      if (!location || hop === MAX_REDIRECTS) {
+        throw new Error("Trop de redirections sur le flux.");
+      }
+      currentUrl = new URL(location, currentUrl).toString();
+      continue;
+    }
+    return res;
+  }
+  throw new Error("Impossible de joindre le flux.");
+}
 
 async function loadSource(source: string): Promise<{ text: string; isJson: boolean }> {
   if (/^https?:\/\//i.test(source)) {
-    if (!source.startsWith("https://")) throw new Error("Seules les URL https:// de flux officiels sont acceptées.");
-    const res = await fetch(source, { headers: { Accept: "application/json, text/csv" } });
+    const res = await fetchSafeFeed(source);
     if (!res.ok) throw new Error(`Flux indisponible (${res.status}).`);
-    const type = res.headers.get("content-type") ?? "";
-    const text = await res.text();
-    return { text, isJson: type.includes("json") || /\.json(\?|$)/i.test(source) };
+    const text = decode(await readBoundedResponse(res));
+    return { text, isJson: (res.headers.get("content-type") ?? "").includes("json") || looksJson(source) };
   }
-  return { text: await readFile(source, "utf8"), isJson: /\.json$/i.test(source) };
+  return { text: decode(await readFile(source)), isJson: looksJson(source) };
 }
 
-function toRecords(text: string, isJson: boolean): Record<string, unknown>[] {
-  if (!isJson) return parseCsv(text);
-  const data: unknown = JSON.parse(text);
-  const list = Array.isArray(data) ? data : (data as { items?: unknown }).items;
-  if (!Array.isArray(list)) throw new Error("JSON attendu : un tableau ou { items: [...] }.");
-  return list.filter((item): item is Record<string, unknown> => typeof item === "object" && item !== null);
+async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const res = await fetch(new URL(path, baseUrl), { ...init, headers: authHeaders });
+  const body = (await res.json().catch(() => ({}))) as T & { error?: string };
+  if (!res.ok) throw new Error(`${init.method ?? "GET"} ${path} refusé (${res.status}) : ${body.error ?? "erreur inconnue"}`);
+  return body;
 }
 
-async function main() {
-  const [source, idPrefix = "feed"] = process.argv.slice(2);
-  if (!source) {
-    console.error("Usage : npm run feed:ingest -- <fichier.csv|fichier.json|https://…> [préfixe-id]");
-    process.exit(1);
-  }
-
-  const secret = process.env.INGEST_SECRET;
-  if (!secret) {
-    console.error("INGEST_SECRET manquant dans l'environnement.");
-    process.exit(1);
-  }
-  const endpoint = new URL("/api/admin/ingest", process.env.SAISON_URL ?? "http://localhost:3000");
-
+async function ingest(source: string, idPrefix: string, minDiscount: number) {
   const { text, isJson } = await loadSource(source);
-  const records = toRecords(text, isJson);
+  const records = parseFeedRecords(text, isJson);
+  const { items, skippedInvalid } = prepareFeedItems(records, idPrefix);
 
-  // Normalisation + validation locale : une ligne invalide ne bloque pas tout le lot
-  const items = records
-    .map((record) => normalizeFeedRow(record, idPrefix))
-    .filter((row): row is Record<string, unknown> => row !== null && ingestItemSchema.safeParse(row).success);
-  const skippedInvalid = records.length - items.length;
-
-  const totals = { created: 0, skippedDuplicate: 0, skippedLowDiscount: 0 };
+  const totals: Totals = { created: 0, skippedDuplicate: 0, skippedLowDiscount: 0 };
   for (let i = 0; i < items.length; i += BATCH_SIZE) {
-    const res = await fetch(endpoint, {
+    const body = await api<Partial<Totals>>("/api/admin/ingest", {
       method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${secret}` },
-      body: JSON.stringify({ items: items.slice(i, i + BATCH_SIZE) }),
+      body: JSON.stringify({ items: items.slice(i, i + BATCH_SIZE), minDiscount }),
     });
-    const body = (await res.json().catch(() => ({}))) as Partial<typeof totals> & { error?: string };
-    if (!res.ok) throw new Error(`Lot ${i / BATCH_SIZE + 1} refusé (${res.status}) : ${body.error ?? "erreur inconnue"}`);
     totals.created += body.created ?? 0;
     totals.skippedDuplicate += body.skippedDuplicate ?? 0;
     totals.skippedLowDiscount += body.skippedLowDiscount ?? 0;
   }
 
-  console.log(
-    `Lignes lues : ${records.length} · en attente de validation : ${totals.created} · ` +
-      `doublons : ${totals.skippedDuplicate} · remise < 25 % : ${totals.skippedLowDiscount} · invalides : ${skippedInvalid}`
-  );
+  const summary =
+    `${totals.created} ajoutées · ${totals.skippedDuplicate} doublons · ` +
+    `${totals.skippedLowDiscount} < ${minDiscount} % · ${skippedInvalid} invalides`;
+  return { rows: records.length, summary };
+}
+
+async function syncAll() {
+  const { sources } = await api<{ sources: FeedSource[] }>("/api/admin/feeds");
+  const active = sources.filter((source) => source.active);
+  if (active.length === 0) {
+    console.log("Aucune source active à synchroniser.");
+    return;
+  }
+
+  let failures = 0;
+  for (const source of active) {
+    let summary: string;
+    try {
+      const result = await ingest(source.url, "feed", source.minDiscount);
+      summary = result.summary;
+      console.log(`✔ ${source.name} — ${result.rows} lignes · ${summary}`);
+    } catch (error) {
+      failures++;
+      summary = `Échec : ${error instanceof Error ? error.message : String(error)}`.slice(0, 200);
+      console.error(`✘ ${source.name} — ${summary}`);
+    }
+    await api(`/api/admin/feeds/${encodeURIComponent(source.id)}`, {
+      method: "PATCH",
+      body: JSON.stringify({ lastSyncedAt: new Date().toISOString(), lastSummary: summary }),
+    }).catch((error: unknown) => console.error(`  Compte rendu non enregistré : ${String(error)}`));
+  }
+
+  if (failures > 0) throw new Error(`${failures} source(s) en échec sur ${active.length}.`);
+}
+
+async function main() {
+  const [source, idPrefix = "feed"] = process.argv.slice(2);
+  if (!source) {
+    console.error("Usage : npm run feed:ingest -- <fichier.csv|.csv.gz|.json|https://…> [préfixe-id] | --all");
+    process.exit(1);
+  }
+  if (!secret) {
+    console.error("INGEST_SECRET manquant dans l'environnement.");
+    process.exit(1);
+  }
+
+  if (source === "--all") return syncAll();
+
+  const { rows, summary } = await ingest(source, idPrefix, MIN_FEED_DISCOUNT_PERCENT);
+  console.log(`Lignes lues : ${rows} · ${summary}`);
 }
 
 main().catch((error: unknown) => {

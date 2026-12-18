@@ -1,0 +1,48 @@
+name: Synchro des flux officiels
+
+on:
+  schedule:
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ingest-feeds
+  cancel-in-progress: false
+
+jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SAISON_URL: ${{ secrets.SAISON_URL }}
+      INGEST_SECRET: ${{ secrets.INGEST_SECRET }}
+    steps:
+      - name: Vérifier la configuration
+        id: config
+        run: |
+          if [ -z "$SAISON_URL" ] || [ -z "$INGEST_SECRET" ]; then
+            echo "::notice::Secrets SAISON_URL / INGEST_SECRET non configurés : synchro ignorée."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.config.outputs.ready == 'true'
+
+      - uses: actions/setup-node@v4
+        if: steps.config.outputs.ready == 'true'
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Installer les dépendances
+        if: steps.config.outputs.ready == 'true'
+        run: npm ci
+
+      - name: Synchroniser les sources actives
+        if: steps.config.outputs.ready == 'true'
+        run: npm run feed:ingest -- --all

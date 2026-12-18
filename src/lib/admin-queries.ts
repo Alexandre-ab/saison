@@ -14,33 +14,42 @@ export async function getAdminDashboardData() {
   const prisma = await getPrisma();
   const now = Date.now();
 
-  const [clicksLast7Days, clicksLast30Days, clicksTotal, clickedDeals, merchants, pendingDeals, feedPublished] =
-    await Promise.all([
-      prisma.outboundClick.count({ where: { createdAt: { gte: new Date(now - 7 * DAY_MS) } } }),
-      prisma.outboundClick.count({ where: { createdAt: { gte: new Date(now - 30 * DAY_MS) } } }),
-      prisma.outboundClick.count(),
-      prisma.deal.findMany({
-        where: { clicks: { some: {} } },
-        select: { id: true, title: true, brand: true, shopUrl: true, _count: { select: { clicks: true } } },
-      }),
-      prisma.merchantProgram.findMany({ orderBy: { createdAt: "desc" } }),
-      prisma.deal.findMany({
-        where: { status: "pending" },
-        orderBy: { createdAt: "asc" },
-        take: 100,
-        select: {
-          id: true,
-          title: true,
-          brand: true,
-          imageUrl: true,
-          shopUrl: true,
-          originalPriceCents: true,
-          promoPriceCents: true,
-          source: true,
-        },
-      }),
-      prisma.deal.count({ where: { source: "feed", status: "published" } }),
-    ]);
+  const [
+    clicksLast7Days,
+    clicksLast30Days,
+    clicksTotal,
+    clickedDeals,
+    merchants,
+    pendingDeals,
+    feedPublished,
+    feedSources,
+  ] = await Promise.all([
+    prisma.outboundClick.count({ where: { createdAt: { gte: new Date(now - 7 * DAY_MS) } } }),
+    prisma.outboundClick.count({ where: { createdAt: { gte: new Date(now - 30 * DAY_MS) } } }),
+    prisma.outboundClick.count(),
+    prisma.deal.findMany({
+      where: { clicks: { some: {} } },
+      select: { id: true, title: true, brand: true, shopUrl: true, _count: { select: { clicks: true } } },
+    }),
+    prisma.merchantProgram.findMany({ orderBy: { createdAt: "desc" } }),
+    prisma.deal.findMany({
+      where: { status: "pending" },
+      orderBy: { createdAt: "asc" },
+      take: 100,
+      select: {
+        id: true,
+        title: true,
+        brand: true,
+        imageUrl: true,
+        shopUrl: true,
+        originalPriceCents: true,
+        promoPriceCents: true,
+        source: true,
+      },
+    }),
+    prisma.deal.count({ where: { source: "feed", status: "published" } }),
+    prisma.feedSource.findMany({ orderBy: { createdAt: "desc" } }),
+  ]);
 
   const dealRows = clickedDeals.map(({ _count, ...deal }) => ({ ...deal, clicks: _count.clicks }));
 
@@ -68,6 +77,7 @@ export async function getAdminDashboardData() {
     merchants,
     pendingDeals,
     feedPublished,
+    feedSources,
   };
 }
 

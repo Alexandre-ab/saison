@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { AdminFeedImport } from "@/components/admin-feed-import";
+import { AdminFeedsPanel } from "@/components/admin-feeds-panel";
 import { AdminMerchantsPanel } from "@/components/admin-merchants-panel";
 import { AdminModerationQueue } from "@/components/admin-moderation-queue";
 import { requireAdminForPage } from "@/lib/admin";
@@ -31,7 +33,7 @@ function EmptyState({ children }: { children: React.ReactNode }) {
 
 export default async function AdminPage() {
   await requireAdminForPage();
-  const { clicks, topDeals, topDomains, merchants, pendingDeals, feedPublished } =
+  const { clicks, topDeals, topDomains, merchants, pendingDeals, feedPublished, feedSources } =
     await getAdminDashboardData();
 
   const stats = [
@@ -67,6 +69,22 @@ export default async function AdminPage() {
       >
         <AdminModerationQueue deals={pendingDeals} />
       </Section>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Section
+          title="Importer un export"
+          hint="Fichier CSV ou JSON fourni par un réseau ou un marchand : analysé dans ton navigateur, puis envoyé dans la file."
+        >
+          <AdminFeedImport />
+        </Section>
+
+        <Section
+          title="Sources de flux"
+          hint="Flux officiels synchronisés automatiquement toutes les 6 h (GitHub Action) vers la file de validation."
+        >
+          <AdminFeedsPanel sources={feedSources} />
+        </Section>
+      </div>
 
       <section aria-label="Clics sortants" className="grid grid-cols-3 gap-2 sm:gap-4">
         {stats.map((stat) => (

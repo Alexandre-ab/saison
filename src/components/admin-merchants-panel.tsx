@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { cn } from "@/lib/utils";
+import { cn, readApiError as readError } from "@/lib/utils";
 
 type Network = "awin" | "skimlinks" | "utm" | "custom";
 
@@ -28,11 +28,6 @@ const NETWORK_LABELS: Record<Network, string> = {
 };
 
 const EMPTY_FORM = { name: "", domain: "", network: "awin" as Network, merchantId: "", publisherId: "", templateUrl: "" };
-
-async function readError(res: Response, fallback: string): Promise<string> {
-  const data = (await res.json().catch(() => ({}))) as { error?: string };
-  return data.error ?? fallback;
-}
 
 function MerchantItem({ merchant, onError }: { merchant: AdminMerchantRow; onError: (msg: string) => void }) {
   const router = useRouter();

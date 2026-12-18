@@ -65,9 +65,20 @@
   - `/admin` : KPI « Offres en attente » / « Offres de flux publiées » + `AdminModerationQueue` (miniature, prix barré, `-XX%`, lien de vérification, boutons **Publier** / **Rejeter** 44 px, retour `aria-live`).
   - CLI `npm run feed:ingest -- <fichier.csv|.json|https://…>` (`scripts/ingest-feed.ts`, lots de 50, `SAISON_URL` + `INGEST_SECRET`) et exemple `scripts/sample-feed.json` (3 offres dont 1 à -13 % filtrée). Vérifié de bout en bout sur D1 local : 2 créées / 1 filtrée, puis 2 doublons au second import.
 
+- **Étape M5 — Alimentation continue (sources de flux, import direct, `.csv.gz`, GitHub Action 6 h)** :
+  - Modèle `FeedSource` (`name`, `url` unique, `network` `awin`/`impact`/`effiliation`/`custom`, `minDiscount` 10–90, `active`, `lastSyncedAt`, `lastSummary`) + migration `migrations/0004_feed_sources.sql` appliquée sur D1 **local** uniquement.
+  - Schémas Zod `src/lib/feed-source-schemas.ts` (+ tests) : `isSafeFeedUrl` (https:// seul, sans identifiants, bloque localhost / `.local` / `.internal` / IP privées, IPv4 encodées et IPv6 littérales), `feedSourceSchema`, `feedSourcePatchSchema` (admin : `active` / `minDiscount`), `feedSourceSyncSchema` (script : `lastSyncedAt` / `lastSummary`, clés strictes).
+  - API `GET/POST /api/admin/feeds` (GET admin **ou** Bearer `INGEST_SECRET`, POST admin, `409` URL déjà enregistrée) et `PATCH/DELETE /api/admin/feeds/[id]` (PATCH admin, ou Bearer limité au compte rendu de synchro ; DELETE admin). `POST /api/admin/ingest` accepte `minDiscount` (10–90, défaut 25).
+  - `verifyIngestBearerToken` déplacé dans `src/lib/ingest-auth.ts` (serveur, `node:crypto`) pour que `ingest.ts` reste importable côté navigateur ; helpers `prepareFeedItems` (normalisation + pré-validation) et `parseFeedRecords` (CSV / JSON) partagés entre l'UI et le CLI.
+  - `/admin` : `AdminFeedImport` (glisser-déposer `.csv` / `.json` ≤ 5 Mo, analyse locale, « X prêtes · Y ignorées », envoi par lots de 50, résultat « X ajoutées en attente · Y doublons · Z < 25 % ») et `AdminFeedsPanel` (ajout de source, dernière synchro, Active/Inactive, suppression confirmée). La file de validation se resynchronise après `router.refresh()`.
+  - CLI `scripts/ingest-feed.ts` : décompression gzip automatique (octets magiques `1f 8b`, `gunzipSync` borné à 512 Mo) pour les flux Awin `.csv.gz`, mode `--all` (liste les sources, importe chaque source active avec son `minDiscount`, puis `PATCH` `lastSyncedAt` + `lastSummary`, y compris en cas d'échec ; code de sortie ≠ 0 si une source échoue).
+  - `.github/workflows/ingest-feeds.yml` : cron `0 */6 * * *` + `workflow_dispatch`, Node 24, `npm ci`, `npm run feed:ingest -- --all` ; se termine proprement (notice) si `SAISON_URL` / `INGEST_SECRET` ne sont pas configurés.
+  - Vérifié sur D1 local : `GET` sans auth `401`, Bearer `200` ; POST/DELETE en Bearer `401` ; PATCH Bearer avec `active` `400` ; import `.json.gz` 2 ajoutées / 1 filtrée ; `--all` sur une source injoignable → compte rendu « Échec : fetch failed » enregistré.
+
 ## Reste à faire (post-V1 / évolutions possibles)
 - Définir `ADMIN_EMAILS` en secret/variable sur Cloudflare Workers pour accéder à `/admin` en prod.
 - Appliquer `migrations/0003_ingestion.sql` sur D1 distant (`wrangler d1 migrations apply saison-db --remote`) et définir le secret `INGEST_SECRET` (≥ 16 caractères) sur Cloudflare Workers.
+- Appliquer `migrations/0004_feed_sources.sql` sur D1 distant puis définir les secrets GitHub `SAISON_URL` et `INGEST_SECRET` pour activer la synchro toutes les 6 h.
 - *(Optionnel)* Activer **R2 Object Storage** dans Cloudflare Dashboard + créer le bucket `saison-uploads` pour l'upload de nouvelles photos en prod.
 
 ## Choix techniques
@@ -78,4 +89,6 @@
 ## Problèmes connus
 - Un lot d'ingestion contenant une seule ligne invalide est refusé en entier (`400`) : le script CLI pré-valide chaque ligne et écarte les invalides avant envoi.
 - Les doublons par URL comparent l'URL nettoyée des offres partageant le même chemin (`startsWith origin+pathname`) ; deux URL différentes pour le même produit ne sont pas détectées.
+- Le contrôle SSRF porte sur l'URL saisie (pas de résolution DNS ni de suivi des redirections) ; le téléchargement des flux s'exécute dans la GitHub Action, jamais dans le Worker.
+- `GET /api/admin/feeds` renvoie les URL complètes (qui peuvent contenir une clé d'API Awin) : réservé à l'admin et au porteur d'`INGEST_SECRET`.
 - Le stockage des images dans `uploads/` et SQLite (`prisma/dev.db`) est pensé pour la V1 locale / mono-serveur ; une migration vers S3/R2 + Postgres est recommandée avant mise en production serverless.

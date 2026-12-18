@@ -27,6 +27,12 @@ const actionClass =
 export function AdminModerationQueue({ deals }: { deals: ModerationDeal[] }) {
   const router = useRouter();
   const [items, setItems] = useState(deals);
+  const [prevDeals, setPrevDeals] = useState(deals);
+  // Resynchronise après router.refresh() (ex. nouvel import) sans perdre le message affiché
+  if (deals !== prevDeals) {
+    setPrevDeals(deals);
+    setItems(deals);
+  }
   const [busyId, setBusyId] = useState<string | null>(null);
   const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
 

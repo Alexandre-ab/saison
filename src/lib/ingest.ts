@@ -1,4 +1,3 @@
-import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { SIZES_BY_CATEGORY, calculateDiscountPercent, type CategoryValue } from "@/lib/deals";
 import { parseExpirationInput } from "@/lib/deal-schemas";
@@ -87,8 +86,15 @@ export const ingestItemSchema = z
     };
   });
 
+export const feedMinDiscountSchema = z.coerce
+  .number({ error: "Remise minimale invalide." })
+  .int("La remise minimale doit être un entier.")
+  .min(10, "Remise minimale : 10 % au moins.")
+  .max(90, "Remise minimale : 90 % au plus.");
+
 export const ingestBatchSchema = z.object({
   items: z.array(ingestItemSchema).min(1).max(INGEST_BATCH_MAX),
+  minDiscount: feedMinDiscountSchema.default(MIN_FEED_DISCOUNT_PERCENT),
 });
 
 export type IngestItem = z.infer<typeof ingestItemSchema>;
@@ -98,28 +104,15 @@ function defaultSize(category: CategoryValue): string {
 }
 
 export function isDiscountHighEnough(
-  item: Pick<IngestItem, "originalPriceCents" | "promoPriceCents">
+  item: Pick<IngestItem, "originalPriceCents" | "promoPriceCents">,
+  minDiscount = MIN_FEED_DISCOUNT_PERCENT
 ): boolean {
-  return calculateDiscountPercent(item.originalPriceCents, item.promoPriceCents) >= MIN_FEED_DISCOUNT_PERCENT;
+  return calculateDiscountPercent(item.originalPriceCents, item.promoPriceCents) >= minDiscount;
 }
 
 export const moderationStatusSchema = z.object({
   status: z.enum(["published", "rejected"], { message: "Statut invalide." }),
 });
-
-/** Compare un en-tête `Authorization: Bearer <secret>` en temps constant. */
-export function verifyIngestBearerToken(
-  headerValue: string | null | undefined,
-  expectedSecret: string | null | undefined
-): boolean {
-  if (!headerValue || !expectedSecret || expectedSecret.length < 16) return false;
-  const match = /^Bearer\s+(.+)$/i.exec(headerValue.trim());
-  if (!match?.[1]) return false;
-
-  const given = Buffer.from(match[1]);
-  const expected = Buffer.from(expectedSecret);
-  return given.length === expected.length && timingSafeEqual(given, expected);
-}
 
 // --- Normalisation des lignes de flux officiels (Awin / CSV / JSON générique) ---
 
@@ -211,4 +204,15 @@ export function normalizeFeedRow(rawRecord: RawRecord, idPrefix = "feed"): RawRe
     promoCode: pick(rawRecord, ["voucher_code", "promoCode"]),
     expiresAt: pick(rawRecord, ["valid_to", "expiresAt"]),
   };
+}
+
+/**
+ * Normalise puis pré-valide chaque ligne : une ligne invalide est écartée au lieu de faire
+ * refuser tout le lot par l'API. Utilisé par le CLI et l'import direct dans /admin.
+ */
+export function prepareFeedItems(records: RawRecord[], idPrefix = "feed") {
+  const items = records
+    .map((record) => normalizeFeedRow(record, idPrefix))
+    .filter((row): row is RawRecord => row !== null && ingestItemSchema.safeParse(row).success);
+  return { items, skippedInvalid: records.length - items.length };
 }

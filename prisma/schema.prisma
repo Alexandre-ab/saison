@@ -121,3 +121,16 @@ model OutboundClick {
   @@index([merchantProgramId])
   @@index([createdAt])
 }
+
+model FeedSource {
+  id           String    @id @default(cuid())
+  name         String
+  url          String    @unique
+  network      String
+  minDiscount  Int       @default(25)
+  active       Boolean   @default(true)
+  lastSyncedAt DateTime?
+  lastSummary  String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+}

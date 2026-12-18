@@ -6,8 +6,9 @@ import {
   isDiscountHighEnough,
   moderationStatusSchema,
   normalizeFeedRow,
-  verifyIngestBearerToken,
+  prepareFeedItems,
 } from "@/lib/ingest";
+import { verifyIngestBearerToken } from "@/lib/ingest-auth";
 
 const validItem = {
   externalId: "awin:1234:sku-1",
@@ -51,12 +52,25 @@ describe("ingestItemSchema", () => {
     expect(ingestBatchSchema.safeParse({ items: Array(101).fill(validItem) }).success).toBe(false);
     expect(ingestBatchSchema.safeParse({ items: [validItem] }).success).toBe(true);
   });
+
+  it("borne la remise minimale par source (10..90, défaut 25)", () => {
+    expect(ingestBatchSchema.parse({ items: [validItem] }).minDiscount).toBe(MIN_FEED_DISCOUNT_PERCENT);
+    expect(ingestBatchSchema.parse({ items: [validItem], minDiscount: 40 }).minDiscount).toBe(40);
+    expect(ingestBatchSchema.safeParse({ items: [validItem], minDiscount: 5 }).success).toBe(false);
+    expect(ingestBatchSchema.safeParse({ items: [validItem], minDiscount: 95 }).success).toBe(false);
+    expect(ingestBatchSchema.safeParse({ items: [validItem], minDiscount: 30.5 }).success).toBe(false);
+  });
 });
 
 describe("filtre de remise minimale", () => {
   it(`écarte les offres sous ${MIN_FEED_DISCOUNT_PERCENT} %`, () => {
     expect(isDiscountHighEnough(ingestItemSchema.parse({ ...validItem, promoPrice: 100 }))).toBe(false);
     expect(isDiscountHighEnough(ingestItemSchema.parse({ ...validItem, promoPrice: 90 }))).toBe(true);
+  });
+
+  it("respecte un seuil propre à la source", () => {
+    expect(isDiscountHighEnough(ingestItemSchema.parse({ ...validItem, promoPrice: 90 }), 40)).toBe(false);
+    expect(isDiscountHighEnough(ingestItemSchema.parse({ ...validItem, promoPrice: 100 }), 10)).toBe(true);
   });
 });
 
@@ -112,6 +126,18 @@ describe("normalizeFeedRow", () => {
   it("retourne null si un champ essentiel manque", () => {
     expect(normalizeFeedRow({ product_name: "Sans prix", brand_name: "X" })).toBeNull();
     expect(normalizeFeedRow({ ...validItem, category: "électroménager" })).toBeNull();
+  });
+});
+
+describe("prepareFeedItems", () => {
+  it("garde les lignes valides et compte les ignorées", () => {
+    const { items, skippedInvalid } = prepareFeedItems([
+      validItem,
+      { product_name: "Sans prix", brand_name: "X" },
+      { ...validItem, externalId: "awin:1234:sku-2", shopUrl: "javascript:alert(1)" },
+    ]);
+    expect(items).toHaveLength(1);
+    expect(skippedInvalid).toBe(2);
   });
 });
 
