@@ -17,7 +17,7 @@ export async function GET(
   const prisma = await getPrisma();
 
   const deal = await prisma.deal.findUnique({
-    where: { id },
+    where: { id, status: "published" },
     select: { id: true, shopUrl: true },
   });
 

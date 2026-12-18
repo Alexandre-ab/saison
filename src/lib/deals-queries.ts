@@ -41,6 +41,7 @@ export async function getHomeFeedDeals(
   const prisma = await getPrisma();
   const [allDeals, favoriteIds] = await Promise.all([
     prisma.deal.findMany({
+      where: { status: "published" },
       select: dealCardSelect,
       orderBy: { createdAt: "desc" },
     }),
@@ -71,7 +72,11 @@ export async function getHomeFeedDeals(
   return { deals, availableBrands, availableSizes, favoriteIds, now };
 }
 
-export async function getDealDetail(id: string, currentUserId?: string) {
+export async function getDealDetail(
+  id: string,
+  currentUserId?: string,
+  isAdmin = false
+) {
   const now = new Date();
   const prisma = await getPrisma();
   const deal = await prisma.deal.findUnique({
@@ -79,18 +84,22 @@ export async function getDealDetail(id: string, currentUserId?: string) {
     select: {
       ...dealCardSelect,
       shopUrl: true,
+      status: true,
+      source: true,
       author: {
         select: { id: true, name: true },
       },
     },
   });
 
-  if (!deal) return null;
+  // Offres en attente / rejetées : visibles uniquement par un admin
+  if (!deal || (deal.status !== "published" && !isAdmin)) return null;
 
   const [relatedRaw, existingVote, rawComments, favoriteIds] = await Promise.all([
     prisma.deal.findMany({
       where: {
         id: { not: deal.id },
+        status: "published",
         OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
       },
       orderBy: [{ temperature: "desc" }, { createdAt: "desc" }],
@@ -148,12 +157,12 @@ export async function getUserProfileData(userId: string) {
   const prisma = await getPrisma();
   const [postedDeals, favoriteRows] = await Promise.all([
     prisma.deal.findMany({
-      where: { authorId: userId },
+      where: { authorId: userId, status: "published" },
       orderBy: { createdAt: "desc" },
       select: dealCardSelect,
     }),
     prisma.favorite.findMany({
-      where: { userId },
+      where: { userId, deal: { status: "published" } },
       orderBy: { createdAt: "desc" },
       select: { deal: { select: dealCardSelect } },
     }),

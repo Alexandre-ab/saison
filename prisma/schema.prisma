@@ -34,6 +34,9 @@ model Deal {
   imageUrl           String
   expiresAt          DateTime?
   temperature        Int       @default(0)
+  status             String    @default("published")
+  source             String    @default("community")
+  externalId         String?   @unique
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
@@ -48,6 +51,7 @@ model Deal {
   @@index([temperature])
   @@index([expiresAt])
   @@index([createdAt])
+  @@index([status])
 }
 
 model Vote {

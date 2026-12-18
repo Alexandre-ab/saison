@@ -14,7 +14,7 @@ export async function getAdminDashboardData() {
   const prisma = await getPrisma();
   const now = Date.now();
 
-  const [clicksLast7Days, clicksLast30Days, clicksTotal, clickedDeals, merchants] =
+  const [clicksLast7Days, clicksLast30Days, clicksTotal, clickedDeals, merchants, pendingDeals, feedPublished] =
     await Promise.all([
       prisma.outboundClick.count({ where: { createdAt: { gte: new Date(now - 7 * DAY_MS) } } }),
       prisma.outboundClick.count({ where: { createdAt: { gte: new Date(now - 30 * DAY_MS) } } }),
@@ -24,6 +24,22 @@ export async function getAdminDashboardData() {
         select: { id: true, title: true, brand: true, shopUrl: true, _count: { select: { clicks: true } } },
       }),
       prisma.merchantProgram.findMany({ orderBy: { createdAt: "desc" } }),
+      prisma.deal.findMany({
+        where: { status: "pending" },
+        orderBy: { createdAt: "asc" },
+        take: 100,
+        select: {
+          id: true,
+          title: true,
+          brand: true,
+          imageUrl: true,
+          shopUrl: true,
+          originalPriceCents: true,
+          promoPriceCents: true,
+          source: true,
+        },
+      }),
+      prisma.deal.count({ where: { source: "feed", status: "published" } }),
     ]);
 
   const dealRows = clickedDeals.map(({ _count, ...deal }) => ({ ...deal, clicks: _count.clicks }));
@@ -50,8 +66,11 @@ export async function getAdminDashboardData() {
     topDeals,
     topDomains,
     merchants,
+    pendingDeals,
+    feedPublished,
   };
 }
 
 export type AdminDashboardData = Awaited<ReturnType<typeof getAdminDashboardData>>;
 export type AdminMerchant = AdminDashboardData["merchants"][number];
+export type AdminPendingDeal = AdminDashboardData["pendingDeals"][number];

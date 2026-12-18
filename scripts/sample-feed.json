@@ -1,0 +1,45 @@
+{
+  "items": [
+    {
+      "aw_product_id": "100245",
+      "merchant_id": "9001",
+      "product_name": "Sneakers running mesh respirant",
+      "brand_name": "Atelier Foulée",
+      "category_name": "Chaussures > Sneakers",
+      "rrp_price": "129.99",
+      "search_price": "77.99",
+      "aw_deep_link": "https://boutique-exemple.fr/p/running-mesh?utm_source=awin&utm_medium=affiliate",
+      "merchant_image_url": "/deals/sneaker-runner.jpg",
+      "size": "40|41|42|43|44",
+      "voucher_code": "",
+      "language": "fr"
+    },
+    {
+      "aw_product_id": "100377",
+      "merchant_id": "9001",
+      "product_name": "Manteau long laine mélangée",
+      "brand_name": "Maison Sillage",
+      "category_name": "Luxe",
+      "rrp_price": "349,00",
+      "search_price": "219,00",
+      "aw_deep_link": "https://boutique-exemple.fr/p/manteau-laine",
+      "merchant_image_url": "/deals/luxe-coat.jpg",
+      "size": "S|M|L",
+      "voucher_code": "HIVER10",
+      "valid_to": "2027-02-28",
+      "language": "fr"
+    },
+    {
+      "aw_product_id": "100512",
+      "merchant_id": "9001",
+      "product_name": "Canvas tote bag everyday",
+      "brand_name": "Northline",
+      "category_name": "Accessoires > Sacs",
+      "rrp_price": "45.00",
+      "search_price": "39.00",
+      "aw_deep_link": "https://boutique-exemple.fr/p/tote-canvas",
+      "merchant_image_url": "/deals/accessoire-tote.jpg",
+      "language": "en"
+    }
+  ]
+}

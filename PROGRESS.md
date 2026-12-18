@@ -56,10 +56,18 @@
   - Accès réservé aux e-mails listés dans `ADMIN_EMAILS` (binding Cloudflare, fallback `process.env`) via `src/lib/admin.ts` (`getAdminUser`, `requireAdminForPage`) ; schémas Zod dans `src/lib/admin-schemas.ts`, tests dans `src/lib/admin.test.ts`.
   - API `GET/POST /api/admin/merchants` et `PATCH/DELETE /api/admin/merchants/[id]` (`401`/`403`/`404`/`409`).
   - Tableau de bord : clics sortants 7 j / 30 j / total, top 10 bons plans, top 10 boutiques cliquées (badge « À signer » si aucun programme actif), gestion des programmes (ajout, Actif/Inactif, suppression). Lien discret « Admin » dans l'en-tête pour les admins.
+- **Étape M4 — Ingestion légale de flux officiels + file de validation humaine** :
+  - `Deal.status` (`published` / `pending` / `rejected`), `Deal.source` (`community` / `feed`), `Deal.externalId` unique + index `status` ; migration `migrations/0003_ingestion.sql` appliquée sur D1 **local** uniquement.
+  - Visibilité stricte : accueil, offres similaires et `/go/[id]` limités à `published` ; fiche `pending`/`rejected` visible seulement par un admin (bandeau d'état, CTA direct marchand sans comptage) ; votes, favoris et commentaires refusés hors `published`.
+  - Logique pure `src/lib/ingest.ts` (Zod `ingestItemSchema` / `ingestBatchSchema` ≤ 100, remise minimale 25 %, `verifyIngestBearerToken` en `timingSafeEqual`, `normalizeFeedRow` Awin/générique) + parseur CSV sans dépendance `src/lib/feed-csv.ts` ; tests `ingest.test.ts` et `feed-csv.test.ts`.
+  - `POST /api/admin/ingest` (Bearer `INGEST_SECRET` ou session admin) : filtre < 25 %, déduplication `externalId` + URL marchande nettoyée (`stripThirdPartyTracking`), création en `pending` / `feed` attribuée à l'admin (ou 1er compte `ADMIN_EMAILS`, ou 1er compte) → `{ created, skippedDuplicate, skippedLowDiscount }`.
+  - `PATCH /api/admin/deals/[id]/status` (`published` / `rejected`, `401`/`403`/`400`/`404`).
+  - `/admin` : KPI « Offres en attente » / « Offres de flux publiées » + `AdminModerationQueue` (miniature, prix barré, `-XX%`, lien de vérification, boutons **Publier** / **Rejeter** 44 px, retour `aria-live`).
+  - CLI `npm run feed:ingest -- <fichier.csv|.json|https://…>` (`scripts/ingest-feed.ts`, lots de 50, `SAISON_URL` + `INGEST_SECRET`) et exemple `scripts/sample-feed.json` (3 offres dont 1 à -13 % filtrée). Vérifié de bout en bout sur D1 local : 2 créées / 1 filtrée, puis 2 doublons au second import.
 
 ## Reste à faire (post-V1 / évolutions possibles)
 - Définir `ADMIN_EMAILS` en secret/variable sur Cloudflare Workers pour accéder à `/admin` en prod.
-- **Étape M4** : Ingestion légale de flux officiels d'affiliation + file de validation humaine (`pending` / `published`).
+- Appliquer `migrations/0003_ingestion.sql` sur D1 distant (`wrangler d1 migrations apply saison-db --remote`) et définir le secret `INGEST_SECRET` (≥ 16 caractères) sur Cloudflare Workers.
 - *(Optionnel)* Activer **R2 Object Storage** dans Cloudflare Dashboard + créer le bucket `saison-uploads` pour l'upload de nouvelles photos en prod.
 
 ## Choix techniques
@@ -68,4 +76,6 @@
 - **Sécurité serveur** : Zod sur toutes les entrées, `scryptSync` pour les mots de passe, magic bytes + `nosniff` pour les uploads, contrôle d'appartenance atomique sur les suppressions, validation stricte d'origine sur `callbackUrl` et `http/https` + `rel="noopener noreferrer"` sur les liens marchands.
 
 ## Problèmes connus
+- Un lot d'ingestion contenant une seule ligne invalide est refusé en entier (`400`) : le script CLI pré-valide chaque ligne et écarte les invalides avant envoi.
+- Les doublons par URL comparent l'URL nettoyée des offres partageant le même chemin (`startsWith origin+pathname`) ; deux URL différentes pour le même produit ne sont pas détectées.
 - Le stockage des images dans `uploads/` et SQLite (`prisma/dev.db`) est pensé pour la V1 locale / mono-serveur ; une migration vers S3/R2 + Postgres est recommandée avant mise en production serverless.

@@ -1,0 +1,149 @@
+import { NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
+import { getAdminUser, parseAdminEmails } from "@/lib/admin";
+import { adminGuard, readJson } from "@/lib/admin-api";
+import { stripThirdPartyTracking } from "@/lib/affiliate";
+import { getCloudflareEnv } from "@/lib/cloudflare";
+import {
+  ingestBatchSchema,
+  isDiscountHighEnough,
+  verifyIngestBearerToken,
+  type IngestItem,
+} from "@/lib/ingest";
+import { getPrisma } from "@/lib/prisma";
+
+type PrismaClient = Awaited<ReturnType<typeof getPrisma>>;
+
+// D1 limite le nombre de paramètres liés par requête : on interroge par petits paquets
+const LOOKUP_CHUNK = 25;
+
+/** URL sans paramètres de requête, pour présélectionner les doublons en SQL. */
+function urlBase(cleanUrl: string): string {
+  const url = new URL(cleanUrl);
+  return `${url.origin}${url.pathname}`;
+}
+
+async function findExistingKeys(prisma: PrismaClient, items: (IngestItem & { cleanUrl: string })[]) {
+  const externalIds = new Set<string>();
+  const cleanUrls = new Set<string>();
+
+  for (let i = 0; i < items.length; i += LOOKUP_CHUNK) {
+    const chunk = items.slice(i, i + LOOKUP_CHUNK);
+    const rows = await prisma.deal.findMany({
+      where: {
+        OR: [
+          { externalId: { in: chunk.map((item) => item.externalId) } },
+          ...Array.from(new Set(chunk.map((item) => urlBase(item.cleanUrl)))).map((base) => ({
+            shopUrl: { startsWith: base },
+          })),
+        ],
+      },
+      select: { externalId: true, shopUrl: true },
+    });
+    for (const row of rows) {
+      if (row.externalId) externalIds.add(row.externalId);
+      const clean = stripThirdPartyTracking(row.shopUrl);
+      if (clean) cleanUrls.add(clean);
+    }
+  }
+  return { externalIds, cleanUrls };
+}
+
+/** Auteur éditorial : admin connecté, sinon premier e-mail ADMIN_EMAILS en base, sinon premier compte. */
+async function resolveEditorialAuthorId(
+  prisma: PrismaClient,
+  adminUserId: string | undefined,
+  rawAdminEmails: string | undefined
+): Promise<string | null> {
+  if (adminUserId) return adminUserId;
+  const adminEmails = Array.from(parseAdminEmails(rawAdminEmails));
+  const admin = adminEmails.length
+    ? await prisma.user.findFirst({
+        where: { email: { in: adminEmails } },
+        orderBy: { createdAt: "asc" },
+        select: { id: true },
+      })
+    : null;
+  if (admin) return admin.id;
+  const first = await prisma.user.findFirst({ orderBy: { createdAt: "asc" }, select: { id: true } });
+  return first?.id ?? null;
+}
+
+export async function POST(request: Request) {
+  const cfEnv = await getCloudflareEnv();
+  const tokenOk = verifyIngestBearerToken(
+    request.headers.get("authorization"),
+    cfEnv?.INGEST_SECRET ?? process.env.INGEST_SECRET
+  );
+  const adminUser = tokenOk ? null : await getAdminUser();
+  if (!tokenOk && !adminUser) {
+    return (await adminGuard()) ?? NextResponse.json({ error: "Non autorisé." }, { status: 401 });
+  }
+
+  const parsed = ingestBatchSchema.safeParse(await readJson(request));
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    return NextResponse.json(
+      { error: issue ? `${issue.path.join(".")} : ${issue.message}` : "Données invalides." },
+      { status: 400 }
+    );
+  }
+
+  let skippedLowDiscount = 0;
+  const candidates: (IngestItem & { cleanUrl: string })[] = [];
+  for (const item of parsed.data.items) {
+    if (!isDiscountHighEnough(item)) {
+      skippedLowDiscount++;
+      continue;
+    }
+    const cleanUrl = stripThirdPartyTracking(item.shopUrl);
+    if (cleanUrl) candidates.push({ ...item, cleanUrl });
+  }
+
+  const prisma = await getPrisma();
+  const authorId = await resolveEditorialAuthorId(
+    prisma,
+    adminUser?.id,
+    cfEnv?.ADMIN_EMAILS ?? process.env.ADMIN_EMAILS
+  );
+  if (!authorId) {
+    return NextResponse.json({ error: "Aucun compte éditorial disponible." }, { status: 409 });
+  }
+
+  const existing = await findExistingKeys(prisma, candidates);
+  let created = 0;
+  let skippedDuplicate = 0;
+
+  for (const { cleanUrl, sizes, ...item } of candidates) {
+    if (existing.externalIds.has(item.externalId) || existing.cleanUrls.has(cleanUrl)) {
+      skippedDuplicate++;
+      continue;
+    }
+    // Doublons internes au lot
+    existing.externalIds.add(item.externalId);
+    existing.cleanUrls.add(cleanUrl);
+
+    try {
+      await prisma.deal.create({
+        data: {
+          ...item,
+          shopUrl: cleanUrl,
+          sizes: JSON.stringify(sizes),
+          status: "pending",
+          source: "feed",
+          authorId,
+        },
+      });
+      created++;
+    } catch (error) {
+      // Course possible avec un import concurrent (index unique sur externalId)
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        skippedDuplicate++;
+        continue;
+      }
+      throw error;
+    }
+  }
+
+  return NextResponse.json({ created, skippedDuplicate, skippedLowDiscount });
+}

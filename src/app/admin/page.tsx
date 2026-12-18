@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { AdminMerchantsPanel } from "@/components/admin-merchants-panel";
+import { AdminModerationQueue } from "@/components/admin-moderation-queue";
 import { requireAdminForPage } from "@/lib/admin";
 import { getAdminDashboardData } from "@/lib/admin-queries";
 import { cn } from "@/lib/utils";
@@ -30,7 +31,8 @@ function EmptyState({ children }: { children: React.ReactNode }) {
 
 export default async function AdminPage() {
   await requireAdminForPage();
-  const { clicks, topDeals, topDomains, merchants } = await getAdminDashboardData();
+  const { clicks, topDeals, topDomains, merchants, pendingDeals, feedPublished } =
+    await getAdminDashboardData();
 
   const stats = [
     { label: "7 derniers jours", value: clicks.last7Days },
@@ -42,8 +44,29 @@ export default async function AdminPage() {
     <div className="space-y-6">
       <header>
         <p className="text-xs font-semibold uppercase tracking-wide text-muted">Administration</p>
-        <h1 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">Affiliation &amp; clics sortants</h1>
+        <h1 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">Modération, affiliation &amp; clics</h1>
       </header>
+
+      <section aria-label="File de validation" className="grid grid-cols-2 gap-2 sm:gap-4">
+        {[
+          { label: "Offres en attente", value: pendingDeals.length, alert: pendingDeals.length > 0 },
+          { label: "Offres de flux publiées", value: feedPublished, alert: false },
+        ].map((stat) => (
+          <div key={stat.label} className="rounded-2xl border border-border bg-surface p-3 sm:rounded-3xl sm:p-5">
+            <p className={cn("text-2xl font-bold tabular-nums tracking-tight sm:text-3xl", stat.alert && "text-hot")}>
+              {numberFormat.format(stat.value)}
+            </p>
+            <p className="mt-1 text-[11px] text-muted sm:text-xs">{stat.label}</p>
+          </div>
+        ))}
+      </section>
+
+      <Section
+        title="File de validation"
+        hint="Offres importées depuis des flux officiels (remise ≥ 25 %) : vérifie chez le marchand puis publie ou rejette."
+      >
+        <AdminModerationQueue deals={pendingDeals} />
+      </Section>
 
       <section aria-label="Clics sortants" className="grid grid-cols-3 gap-2 sm:gap-4">
         {stats.map((stat) => (

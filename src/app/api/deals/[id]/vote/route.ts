@@ -35,7 +35,7 @@ export async function POST(
   try {
     const [deal, existing] = await Promise.all([
       prisma.deal.findUnique({
-        where: { id: dealId },
+        where: { id: dealId, status: "published" },
         select: { id: true, expiresAt: true },
       }),
       prisma.vote.findUnique({

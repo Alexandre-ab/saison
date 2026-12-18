@@ -32,7 +32,7 @@ export async function POST(
   const prisma = await getPrisma();
 
   const dealExists = await prisma.deal.findUnique({
-    where: { id: dealId },
+    where: { id: dealId, status: "published" },
     select: { id: true },
   });
   if (!dealExists) {

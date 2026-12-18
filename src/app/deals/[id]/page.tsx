@@ -12,6 +12,7 @@ import { TemperatureOrb } from "@/components/temperature-orb";
 import { VoteControls } from "@/components/vote-controls";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
+import { getAdminUser } from "@/lib/admin";
 import { getCurrentUser } from "@/lib/auth-helpers";
 import {
   calculateDiscountPercent,
@@ -33,8 +34,8 @@ export default async function DealDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const currentUser = await getCurrentUser();
-  const result = await getDealDetail(id, currentUser?.id);
+  const [currentUser, adminUser] = await Promise.all([getCurrentUser(), getAdminUser()]);
+  const result = await getDealDetail(id, currentUser?.id, Boolean(adminUser));
 
   if (!result) {
     notFound();
@@ -51,6 +52,9 @@ export default async function DealDetailPage({
   const sizes = parseSizes(deal.sizes);
   const safeShopUrl = getSafeExternalUrl(deal.shopUrl);
   const isOwner = currentUser?.id === deal.author.id;
+  const isPublished = deal.status === "published";
+  // Hors publication, /go/[id] renvoie 404 : l'admin vérifie directement chez le marchand
+  const ctaHref = (src: string) => (isPublished ? `/go/${deal.id}?src=${src}` : safeShopUrl ?? "#");
 
   return (
     <div className="space-y-10 pb-24 sm:space-y-12 lg:pb-0">
@@ -73,6 +77,17 @@ export default async function DealDetailPage({
           {isOwner && <DeleteDealButton dealId={deal.id} redirectTo="/profile" />}
         </div>
       </div>
+
+      {!isPublished && (
+        <p
+          role="status"
+          className="rounded-2xl border border-hot/30 bg-surface px-4 py-3 text-sm font-medium text-hot"
+        >
+          {deal.status === "pending"
+            ? "Offre en attente de validation — visible uniquement par les administrateurs."
+            : "Offre rejetée — visible uniquement par les administrateurs."}
+        </p>
+      )}
 
       <article className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-10">
         {/* Grande photo produit */}
@@ -191,7 +206,7 @@ export default async function DealDetailPage({
               {safeShopUrl && (
                 <div className="space-y-2">
                   <a
-                    href={`/go/${deal.id}?src=detail`}
+                    href={ctaHref("detail")}
                     target="_blank"
                     rel="sponsored noopener noreferrer"
                     className={cn(
@@ -285,7 +300,7 @@ export default async function DealDetailPage({
             </div>
 
             <a
-              href={`/go/${deal.id}?src=mobile-cta`}
+              href={ctaHref("mobile-cta")}
               target="_blank"
               rel="sponsored noopener noreferrer"
               className={cn(
