@@ -14,6 +14,7 @@
     "test:watch": "vitest",
     "db:push": "prisma db push",
     "db:seed": "tsx prisma/seed.ts",
+    "db:seed:d1": "wrangler d1 execute saison-db --local --file=prisma/d1-seed.sql -y",
     "db:studio": "prisma studio"
   },
   "dependencies": {
