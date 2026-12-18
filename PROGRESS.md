@@ -38,8 +38,14 @@
   - Adaptation stockage images (`src/lib/upload.ts`, `src/app/api/uploads/[filename]/route.ts`) : Cloudflare R2 en prod avec repli automatique sur `uploads/` en dev local.
   - Vérifié en local dans le vrai runtime Cloudflare `workerd` (`opennextjs-cloudflare build` → `2,13 MiB` gzippé, compatible Free tier < 3 MiB, `GET /` → `200 OK` en 12 ms sur D1 local).
 
+- **Déploiement Cloudflare en ligne** :
+  - Worker déployé sur Cloudflare Workers (bundle `2,13 MiB` gzippé, plan gratuit).
+  - Base **Cloudflare D1 (`saison-db`, WEUR)** migrée (`0001_init.sql`) et peuplée (`prisma/d1-seed.sql`).
+  - Secrets `AUTH_SECRET` et `AUTH_URL` configurés sur Cloudflare Workers.
+  - Stockage photos **Cloudflare R2** prêt côté code (à activer dans le dashboard Cloudflare si besoin d'uploads photos en ligne).
+
 ## Reste à faire (post-V1 / évolutions possibles)
-- Finaliser la mise en ligne Cloudflare (`wrangler login`, création D1 + R2, secrets `AUTH_SECRET`, `wrangler deploy`).
+- *(Optionnel)* Activer **R2 Object Storage** dans Cloudflare Dashboard + créer le bucket `saison-uploads` pour activer l'upload de nouvelles photos en prod.
 - Prochaines fonctionnalités produit V2 (édition de bon plan, signalement expiré, profil public, pagination).
 
 ## Choix techniques
