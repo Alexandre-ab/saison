@@ -1,13 +1,14 @@
 import Link from "next/link";
-import { LogOut, Plus } from "lucide-react";
+import { LogOut, Plus, ShieldCheck } from "lucide-react";
 import { signOut } from "@/auth";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { buttonVariants } from "@/components/ui/button";
+import { getAdminUser } from "@/lib/admin";
 import { getCurrentUser } from "@/lib/auth-helpers";
 import { cn } from "@/lib/utils";
 
 export async function SiteHeader() {
-  const user = await getCurrentUser();
+  const [user, admin] = await Promise.all([getCurrentUser(), getAdminUser()]);
   const initial = user?.name.charAt(0).toUpperCase() ?? "";
 
   async function handleSignOut() {
@@ -20,6 +21,7 @@ export async function SiteHeader() {
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-3 sm:px-6 lg:px-8">
         <Link
           href="/"
+          aria-label="Saison — accueil"
           className="group flex min-w-0 items-center gap-2 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/60 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
         >
           <span
@@ -28,7 +30,8 @@ export async function SiteHeader() {
           >
             S
           </span>
-          <div className="flex min-w-0 flex-col">
+          {/* Le lien Admin ajoute une icône : on masque le nom sous 400px pour tenir en 320px */}
+          <div className={cn("min-w-0 flex-col", admin ? "hidden min-[400px]:flex" : "flex")}>
             <span className="truncate text-base font-bold leading-none tracking-tight">
               Saison
             </span>
@@ -53,6 +56,20 @@ export async function SiteHeader() {
 
           {user ? (
             <>
+              {admin && (
+                <Link
+                  href="/admin"
+                  aria-label="Administration"
+                  title="Administration"
+                  className={cn(
+                    buttonVariants({ variant: "ghost", size: "icon" }),
+                    "lg:w-auto lg:px-3 lg:text-xs"
+                  )}
+                >
+                  <ShieldCheck className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                  <span className="hidden lg:inline">Admin</span>
+                </Link>
+              )}
               <Link
                 href="/profile"
                 className="flex h-11 w-11 items-center justify-center rounded-full border border-input-border bg-surface transition-colors duration-150 hover:border-foreground/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/60 focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:h-9 sm:w-auto sm:gap-2 sm:py-1 sm:pl-1.5 sm:pr-3"

@@ -52,9 +52,13 @@
 - **Étape M2 — Pages Transparence & Conformité + animation Sauvegarder** :
   - Pages éditoriales `/transparence` (rémunération affiliation & indépendance du classement), `/mentions-legales`, `/confidentialite` et `/cgu` (`src/components/legal-page.tsx`), reliées dans `SiteFooter` et sous le CTA « Voir le deal ».
   - Micro-animation GPU (`bookmark-pop` + halo fin `bookmark-ring`, 320 ms, respect `prefers-reduced-motion`) sur `FavoriteButton` lors du cochage « Sauvegarder ».
+- **Étape M3 — Espace `/admin`** :
+  - Accès réservé aux e-mails listés dans `ADMIN_EMAILS` (binding Cloudflare, fallback `process.env`) via `src/lib/admin.ts` (`getAdminUser`, `requireAdminForPage`) ; schémas Zod dans `src/lib/admin-schemas.ts`, tests dans `src/lib/admin.test.ts`.
+  - API `GET/POST /api/admin/merchants` et `PATCH/DELETE /api/admin/merchants/[id]` (`401`/`403`/`404`/`409`).
+  - Tableau de bord : clics sortants 7 j / 30 j / total, top 10 bons plans, top 10 boutiques cliquées (badge « À signer » si aucun programme actif), gestion des programmes (ajout, Actif/Inactif, suppression). Lien discret « Admin » dans l'en-tête pour les admins.
 
 ## Reste à faire (post-V1 / évolutions possibles)
-- **Étape M3** : Espace `/admin` (gestion des programmes marchands + stats de clics sortants).
+- Définir `ADMIN_EMAILS` en secret/variable sur Cloudflare Workers pour accéder à `/admin` en prod.
 - **Étape M4** : Ingestion légale de flux officiels d'affiliation + file de validation humaine (`pending` / `published`).
 - *(Optionnel)* Activer **R2 Object Storage** dans Cloudflare Dashboard + créer le bucket `saison-uploads` pour l'upload de nouvelles photos en prod.
 

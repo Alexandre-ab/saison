@@ -6,6 +6,7 @@ declare global {
     UPLOADS_BUCKET?: R2Bucket;
     AWIN_PUBLISHER_ID?: string;
     SKIMLINKS_PUBLISHER_ID?: string;
+    ADMIN_EMAILS?: string;
   }
 }
 
