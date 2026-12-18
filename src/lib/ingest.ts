@@ -118,13 +118,28 @@ export const moderationStatusSchema = z.object({
 
 type RawRecord = Record<string, unknown>;
 
-function pick(record: RawRecord, keys: string[]): string | undefined {
+function toLowerMap(record: RawRecord): Map<string, unknown> {
+  const map = new Map<string, unknown>();
+  for (const [key, value] of Object.entries(record)) {
+    const lower = key.toLowerCase();
+    if (!map.has(lower)) map.set(lower, value);
+  }
+  return map;
+}
+
+function pick(map: Map<string, unknown>, keys: string[]): string | undefined {
   for (const key of keys) {
-    const value = record[key];
+    const value = map.get(key.toLowerCase());
     if (typeof value === "number" && Number.isFinite(value)) return String(value);
     if (typeof value === "string" && value.trim() !== "") return value.trim();
   }
   return undefined;
+}
+
+function isEuroCurrency(raw: string | undefined): boolean {
+  if (!raw) return true;
+  const cleaned = raw.trim().toUpperCase();
+  return cleaned === "EUR" || cleaned === "€";
 }
 
 function parseFeedPrice(raw: string | undefined): number | undefined {
@@ -155,7 +170,7 @@ function mapCategory(raw: string | undefined): CategoryValue | undefined {
 
 /** Ne garde que les tailles autorisées pour la catégorie ; sinon repli côté schéma. */
 function parseSizesField(raw: unknown, category: CategoryValue): string[] | undefined {
-  const list = Array.isArray(raw) ? raw : typeof raw === "string" ? raw.split(/[|,;]/) : [];
+  const list = Array.isArray(raw) ? raw : typeof raw === "string" ? raw.split(/[|,;/]/) : [];
   const allowed = SIZES_BY_CATEGORY[category];
   const sizes = list
     .filter((s): s is string => typeof s === "string")
@@ -166,43 +181,83 @@ function parseSizesField(raw: unknown, category: CategoryValue): string[] | unde
 }
 
 /**
- * Convertit une ligne brute d'un flux officiel (colonnes Awin ou génériques) vers le
- * format attendu par `ingestItemSchema`. Retourne `null` si des champs essentiels manquent.
+ * Convertit une ligne brute d'un flux officiel (Awin, Impact.com, Effiliation ou générique)
+ * vers le format attendu par `ingestItemSchema`. Retourne `null` si incomplet ou hors EUR.
  */
 export function normalizeFeedRow(rawRecord: RawRecord, idPrefix = "feed"): RawRecord | null {
-  const productId = pick(rawRecord, ["aw_product_id", "externalId", "id", "sku"]);
-  const merchantId = pick(rawRecord, ["merchant_id"]);
-  const title = pick(rawRecord, ["product_name", "title", "name"]);
-  const brand = pick(rawRecord, ["brand_name", "brand"]);
-  const shopUrl = pick(rawRecord, ["aw_deep_link", "merchant_deep_link", "shopUrl", "url"]);
-  const imageUrl = pick(rawRecord, ["merchant_image_url", "aw_image_url", "imageUrl", "image"]);
-  const originalPrice = parseFeedPrice(pick(rawRecord, ["rrp_price", "originalPrice", "price"]));
-  const promoPrice = parseFeedPrice(pick(rawRecord, ["search_price", "promoPrice", "sale_price"]));
-  const category = mapCategory(pick(rawRecord, ["category", "category_name", "merchant_category"]));
+  const map = toLowerMap(rawRecord);
+  if (!isEuroCurrency(pick(map, ["currency", "devise"]))) return null;
+
+  const productId = pick(map, [
+    "aw_product_id",
+    "catalogitemid",
+    "merchant_product_id",
+    "externalid",
+    "id",
+    "sku",
+  ]);
+  const merchantId = pick(map, ["merchant_id", "campaignid"]);
+  const title = pick(map, ["product_name", "title", "name", "nom"]);
+  const brand = pick(map, ["brand_name", "brand", "manufacturer", "marque"]);
+  const shopUrl = pick(map, [
+    "aw_deep_link",
+    "merchant_deep_link",
+    "shopurl",
+    "url",
+    "lien",
+  ]);
+  const imageUrl = pick(map, [
+    "merchant_image_url",
+    "aw_image_url",
+    "imageurl",
+    "image",
+  ]);
+
+  const hasExplicitOldPrice = Boolean(
+    pick(map, ["rrp_price", "originalprice", "old_price", "prix_barre"])
+  );
+  const originalPrice = parseFeedPrice(
+    pick(map, ["rrp_price", "originalprice", "old_price", "prix_barre", "price", "prix"])
+  );
+  const promoPrice = parseFeedPrice(
+    pick(
+      map,
+      hasExplicitOldPrice
+        ? ["search_price", "store_price", "currentprice", "promoprice", "sale_price", "price", "prix"]
+        : ["search_price", "store_price", "currentprice", "promoprice", "sale_price"]
+    )
+  );
+  const category = mapCategory(
+    pick(map, ["category", "category_name", "merchant_category", "categorie"])
+  );
 
   if (!productId || !title || !brand || !shopUrl || !imageUrl || !originalPrice || !promoPrice || !category) {
     return null;
   }
 
-  const isAwin = "aw_product_id" in rawRecord;
-  const externalId = rawRecord.externalId
+  const isAwin = map.has("aw_product_id");
+  const isImpact = map.has("catalogitemid");
+  const networkPrefix = isAwin ? "awin" : isImpact ? "impact" : idPrefix;
+  const externalId = map.get("externalid")
     ? productId
-    : [isAwin ? "awin" : idPrefix, merchantId, productId].filter(Boolean).join(":");
+    : [networkPrefix, merchantId, productId].filter(Boolean).join(":");
 
-  const language = pick(rawRecord, ["language"])?.toLowerCase();
+  const language = pick(map, ["language", "langue"])?.toLowerCase();
+  const rawSizes = map.get("sizes") ?? map.get("size") ?? map.get("tailles") ?? map.get("taille");
+
   return {
     externalId,
     title: title.slice(0, 120),
     brand: brand.slice(0, 60),
     category,
     language: language === "en" ? "en" : "fr",
-    sizes: parseSizesField(rawRecord.sizes ?? rawRecord.size, category),
+    sizes: parseSizesField(rawSizes, category),
     originalPrice,
     promoPrice,
     shopUrl,
     imageUrl,
-    promoCode: pick(rawRecord, ["voucher_code", "promoCode"]),
-    expiresAt: pick(rawRecord, ["valid_to", "expiresAt"]),
+    promoCode: pick(map, ["voucher_code", "promocode", "code_promo"]),
+    expiresAt: pick(map, ["valid_to", "expiresat"]),
   };
 }
 

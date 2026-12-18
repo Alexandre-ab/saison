@@ -123,9 +123,54 @@ describe("normalizeFeedRow", () => {
     expect(row).toMatchObject({ externalId: "awin:1234:sku-1", category: "sneakers" });
   });
 
-  it("retourne null si un champ essentiel manque", () => {
+  it("retourne null si un champ essentiel manque ou si la devise n'est pas EUR", () => {
     expect(normalizeFeedRow({ product_name: "Sans prix", brand_name: "X" })).toBeNull();
     expect(normalizeFeedRow({ ...validItem, category: "électroménager" })).toBeNull();
+    expect(normalizeFeedRow({ ...validItem, currency: "USD" })).toBeNull();
+    expect(normalizeFeedRow({ ...validItem, Currency: "GBP" })).toBeNull();
+  });
+
+  it("normalise un flux Impact.com (clés PascalCase) et Effiliation (clés FR)", () => {
+    const impact = normalizeFeedRow({
+      CatalogItemId: "imp-77",
+      Name: "Court Sneaker Cream",
+      Manufacturer: "Atelier Nord",
+      OriginalPrice: "150.00",
+      CurrentPrice: "95.00",
+      Url: "https://shop.example.com/court",
+      ImageUrl: "https://cdn.example.com/court.jpg",
+      Category: "Shoes > Sneakers",
+      Size: "41/42/43",
+      Currency: "EUR",
+    });
+    expect(impact).toMatchObject({
+      externalId: "impact:imp-77",
+      category: "sneakers",
+      originalPrice: 150,
+      promoPrice: 95,
+      sizes: ["41", "42", "43"],
+    });
+
+    const effiliation = normalizeFeedRow({
+      id: "eff-99",
+      nom: "Veste Canvas Sable",
+      marque: "Rive Studio",
+      prix_barre: "180 €",
+      prix: "110 €",
+      lien: "https://shop.example.com/veste",
+      image: "https://cdn.example.com/veste.jpg",
+      categorie: "Streetwear",
+      tailles: "M/L",
+      code_promo: "MODE15",
+    });
+    expect(effiliation).toMatchObject({
+      externalId: "feed:eff-99",
+      brand: "Rive Studio",
+      originalPrice: 180,
+      promoPrice: 110,
+      sizes: ["M", "L"],
+      promoCode: "MODE15",
+    });
   });
 });
 

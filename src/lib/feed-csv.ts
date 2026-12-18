@@ -45,11 +45,16 @@ export function parseCsv(text: string): Record<string, string>[] {
   return body.map((cells) => Object.fromEntries(keys.map((key, index) => [key, cells[index] ?? ""])));
 }
 
-/** Convertit le texte d'un flux (CSV ou JSON `[...]` / `{ items: [...] }`) en lignes brutes. */
+/** Convertit le texte d'un flux (CSV ou JSON tableau / `{ items | Items | products | data }`) en lignes brutes. */
 export function parseFeedRecords(text: string, isJson: boolean): Record<string, unknown>[] {
   if (!isJson) return parseCsv(text);
   const data: unknown = JSON.parse(text);
-  const list = Array.isArray(data) ? data : (data as { items?: unknown } | null)?.items;
-  if (!Array.isArray(list)) throw new Error("JSON attendu : un tableau ou { items: [...] }.");
+  const obj = data && typeof data === "object" ? (data as Record<string, unknown>) : null;
+  const list = Array.isArray(data)
+    ? data
+    : obj?.items ?? obj?.Items ?? obj?.products ?? obj?.data;
+  if (!Array.isArray(list)) {
+    throw new Error("JSON attendu : un tableau ou { items / Items / products: [...] }.");
+  }
   return list.filter((item): item is Record<string, unknown> => typeof item === "object" && item !== null);
 }
