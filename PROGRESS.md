@@ -44,9 +44,17 @@
   - Secrets `AUTH_SECRET` et `AUTH_URL` configurés sur Cloudflare Workers.
   - Stockage photos **Cloudflare R2** prêt côté code (à activer dans le dashboard Cloudflare si besoin d'uploads photos en ligne).
 
+- **Étape M1 — Moteur d'affiliation `/go/[id]` + suivi des clics** :
+  - Modèles Prisma `MerchantProgram` et `OutboundClick` (sans IP/PII) + migration SQL D1 `migrations/0002_affiliate.sql` appliquée en local et sur Cloudflare D1.
+  - Logique pure testée (`src/lib/affiliate.ts`, `src/lib/affiliate.test.ts`) : nettoyage des tags tiers, correspondance domaine/sous-domaine stricte, réécriture serveur Awin / Skimlinks / UTM / template custom, détection simple des bots.
+  - Route `GET /go/[id]` (`302`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store`, `X-Robots-Tag: noindex, nofollow`), lecture des bindings Cloudflare + fallback `process.env` (revue Codex appliquée).
+  - CTA « Voir le deal » (desktop + barre mobile collante) reliés à `/go/[id]` avec `rel="sponsored noopener noreferrer"` et mention transparente affiliation.
+
 ## Reste à faire (post-V1 / évolutions possibles)
-- *(Optionnel)* Activer **R2 Object Storage** dans Cloudflare Dashboard + créer le bucket `saison-uploads` pour activer l'upload de nouvelles photos en prod.
-- Prochaines fonctionnalités produit V2 (édition de bon plan, signalement expiré, profil public, pagination).
+- **Étape M2** : Pages Transparence & Conformité (`/transparence`, `/mentions-legales`, `/confidentialite`, `/cgu`).
+- **Étape M3** : Espace `/admin` (gestion des programmes marchands + stats de clics sortants).
+- **Étape M4** : Ingestion légale de flux officiels d'affiliation + file de validation humaine (`pending` / `published`).
+- *(Optionnel)* Activer **R2 Object Storage** dans Cloudflare Dashboard + créer le bucket `saison-uploads` pour l'upload de nouvelles photos en prod.
 
 ## Choix techniques
 - **Mode Hybride T3 Code** : implémentation directe pour garder un design beige cohérent et un code concis, couplée à 4 revues sécurité/cas limites déléguées à Codex (`gpt-6-luna`) sur les étapes sensibles (5, 6, 8 et audit final 9).

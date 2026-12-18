@@ -189,23 +189,28 @@ export default async function DealDetailPage({
             {/* CTA principal boutique */}
             <div className="space-y-3 pt-1">
               {safeShopUrl && (
-                <a
-                  href={safeShopUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={cn(
-                    buttonVariants({
-                      variant: expiration.isExpired ? "secondary" : "primary",
-                      size: "md",
-                    }),
-                    "h-12 w-full text-sm font-semibold"
-                  )}
-                >
-                  {expiration.isExpired
-                    ? "Offre expirée — voir la boutique"
-                    : "Voir le deal"}
-                  <ExternalLink className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-                </a>
+                <div className="space-y-2">
+                  <a
+                    href={`/go/${deal.id}?src=detail`}
+                    target="_blank"
+                    rel="sponsored noopener noreferrer"
+                    className={cn(
+                      buttonVariants({
+                        variant: expiration.isExpired ? "secondary" : "primary",
+                        size: "md",
+                      }),
+                      "h-12 w-full text-sm font-semibold"
+                    )}
+                  >
+                    {expiration.isExpired
+                      ? "Offre expirée — voir la boutique"
+                      : "Voir le deal"}
+                    <ExternalLink className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                  </a>
+                  <p className="text-center text-[11px] text-muted">
+                    Lien affilié · Saison peut percevoir une commission sans surcoût pour vous.
+                  </p>
+                </div>
               )}
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-1 text-xs text-muted">
@@ -274,9 +279,9 @@ export default async function DealDetailPage({
             </div>
 
             <a
-              href={safeShopUrl}
+              href={`/go/${deal.id}?src=mobile-cta`}
               target="_blank"
-              rel="noopener noreferrer"
+              rel="sponsored noopener noreferrer"
               className={cn(
                 buttonVariants({
                   variant: expiration.isExpired ? "secondary" : "primary",

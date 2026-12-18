@@ -38,10 +38,11 @@ model Deal {
   updatedAt          DateTime  @updatedAt
 
   authorId  String
-  author    User       @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  author    User            @relation(fields: [authorId], references: [id], onDelete: Cascade)
   votes     Vote[]
   comments  Comment[]
   favorites Favorite[]
+  clicks    OutboundClick[]
 
   @@index([category])
   @@index([temperature])
@@ -85,4 +86,34 @@ model Favorite {
   deal Deal @relation(fields: [dealId], references: [id], onDelete: Cascade)
 
   @@unique([userId, dealId])
+}
+
+model MerchantProgram {
+  id          String   @id @default(cuid())
+  name        String
+  domain      String   @unique
+  network     String
+  merchantId  String?
+  publisherId String?
+  templateUrl String?
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  clicks OutboundClick[]
+}
+
+model OutboundClick {
+  id                String   @id @default(cuid())
+  dealId            String
+  merchantProgramId String?
+  source            String   @default("detail")
+  createdAt         DateTime @default(now())
+
+  deal            Deal             @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  merchantProgram MerchantProgram? @relation(fields: [merchantProgramId], references: [id], onDelete: SetNull)
+
+  @@index([dealId])
+  @@index([merchantProgramId])
+  @@index([createdAt])
 }
