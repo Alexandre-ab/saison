@@ -208,7 +208,13 @@ export default async function DealDetailPage({
                     <ExternalLink className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                   </a>
                   <p className="text-center text-[11px] text-muted">
-                    Lien affilié · Saison peut percevoir une commission sans surcoût pour vous.
+                    Lien affilié · Saison peut percevoir une commission sans surcoût.{" "}
+                    <Link
+                      href="/transparence"
+                      className="underline underline-offset-2 hover:text-foreground"
+                    >
+                      En savoir plus
+                    </Link>
                   </p>
                 </div>
               )}

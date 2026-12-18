@@ -49,9 +49,11 @@
   - Logique pure testée (`src/lib/affiliate.ts`, `src/lib/affiliate.test.ts`) : nettoyage des tags tiers, correspondance domaine/sous-domaine stricte, réécriture serveur Awin / Skimlinks / UTM / template custom, détection simple des bots.
   - Route `GET /go/[id]` (`302`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store`, `X-Robots-Tag: noindex, nofollow`), lecture des bindings Cloudflare + fallback `process.env` (revue Codex appliquée).
   - CTA « Voir le deal » (desktop + barre mobile collante) reliés à `/go/[id]` avec `rel="sponsored noopener noreferrer"` et mention transparente affiliation.
+- **Étape M2 — Pages Transparence & Conformité + animation Sauvegarder** :
+  - Pages éditoriales `/transparence` (rémunération affiliation & indépendance du classement), `/mentions-legales`, `/confidentialite` et `/cgu` (`src/components/legal-page.tsx`), reliées dans `SiteFooter` et sous le CTA « Voir le deal ».
+  - Micro-animation GPU (`bookmark-pop` + halo fin `bookmark-ring`, 320 ms, respect `prefers-reduced-motion`) sur `FavoriteButton` lors du cochage « Sauvegarder ».
 
 ## Reste à faire (post-V1 / évolutions possibles)
-- **Étape M2** : Pages Transparence & Conformité (`/transparence`, `/mentions-legales`, `/confidentialite`, `/cgu`).
 - **Étape M3** : Espace `/admin` (gestion des programmes marchands + stats de clics sortants).
 - **Étape M4** : Ingestion légale de flux officiels d'affiliation + file de validation humaine (`pending` / `published`).
 - *(Optionnel)* Activer **R2 Object Storage** dans Cloudflare Dashboard + créer le bucket `saison-uploads` pour l'upload de nouvelles photos en prod.
