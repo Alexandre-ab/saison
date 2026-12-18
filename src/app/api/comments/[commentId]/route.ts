@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth-helpers";
-import { prisma } from "@/lib/prisma";
+import { getPrisma } from "@/lib/prisma";
 
 export async function DELETE(
   _request: Request,
@@ -12,6 +12,7 @@ export async function DELETE(
   }
 
   const { commentId } = await context.params;
+  const prisma = await getPrisma();
 
   const deleted = await prisma.comment.deleteMany({
     where: { id: commentId, userId: user.id },

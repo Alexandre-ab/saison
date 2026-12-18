@@ -1,4 +1,4 @@
-import { prisma } from "@/lib/prisma";
+import { getPrisma } from "@/lib/prisma";
 import { SIZES_BY_CATEGORY } from "@/lib/deals";
 import {
   filterFeedDeals,
@@ -25,6 +25,7 @@ const dealCardSelect = {
 
 export async function getUserFavoriteIds(userId?: string): Promise<Set<string>> {
   if (!userId) return new Set();
+  const prisma = await getPrisma();
   const rows = await prisma.favorite.findMany({
     where: { userId },
     select: { dealId: true },
@@ -37,6 +38,7 @@ export async function getHomeFeedDeals(
   currentUserId?: string
 ) {
   const now = new Date();
+  const prisma = await getPrisma();
   const [allDeals, favoriteIds] = await Promise.all([
     prisma.deal.findMany({
       select: dealCardSelect,
@@ -71,6 +73,7 @@ export async function getHomeFeedDeals(
 
 export async function getDealDetail(id: string, currentUserId?: string) {
   const now = new Date();
+  const prisma = await getPrisma();
   const deal = await prisma.deal.findUnique({
     where: { id },
     select: {
@@ -142,6 +145,7 @@ export async function getDealDetail(id: string, currentUserId?: string) {
 
 export async function getUserProfileData(userId: string) {
   const now = new Date();
+  const prisma = await getPrisma();
   const [postedDeals, favoriteRows] = await Promise.all([
     prisma.deal.findMany({
       where: { authorId: userId },

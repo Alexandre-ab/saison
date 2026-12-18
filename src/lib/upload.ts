@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, unlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { getCloudflareEnv } from "@/lib/cloudflare";
 
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 export const UPLOADS_DIR = path.join(process.cwd(), "uploads");
@@ -13,7 +14,8 @@ export const IMAGE_MIME_BY_EXT: Record<AllowedImageExt, string> = {
   webp: "image/webp",
 };
 
-const SAFE_FILENAME_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|png|webp)$/;
+const SAFE_FILENAME_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|png|webp)$/;
 
 export function detectImageExtension(buffer: Buffer): AllowedImageExt | null {
   if (buffer.length < 12) return null;
@@ -93,15 +95,49 @@ export async function saveUploadedImage(
   buffer: Buffer,
   ext: AllowedImageExt
 ): Promise<{ filename: string; publicUrl: string }> {
-  await mkdir(UPLOADS_DIR, { recursive: true });
   const filename = `${randomUUID()}.${ext}`;
-  const fullPath = path.join(UPLOADS_DIR, filename);
-  await writeFile(fullPath, buffer);
+  const env = await getCloudflareEnv();
+
+  if (env?.UPLOADS_BUCKET) {
+    await env.UPLOADS_BUCKET.put(filename, buffer, {
+      httpMetadata: { contentType: IMAGE_MIME_BY_EXT[ext] },
+    });
+    return { filename, publicUrl: `/api/uploads/${filename}` };
+  }
+
+  await mkdir(UPLOADS_DIR, { recursive: true });
+  await writeFile(path.join(UPLOADS_DIR, filename), buffer);
   return { filename, publicUrl: `/api/uploads/${filename}` };
+}
+
+export async function readUploadedImage(
+  filename: string
+): Promise<Uint8Array | null> {
+  if (!isSafeUploadFilename(filename)) return null;
+  const env = await getCloudflareEnv();
+
+  if (env?.UPLOADS_BUCKET) {
+    const object = await env.UPLOADS_BUCKET.get(filename);
+    if (!object) return null;
+    return new Uint8Array(await object.arrayBuffer());
+  }
+
+  try {
+    return await readFile(path.join(UPLOADS_DIR, filename));
+  } catch {
+    return null;
+  }
 }
 
 export async function removeUploadedImage(filename: string): Promise<void> {
   if (!isSafeUploadFilename(filename)) return;
+  const env = await getCloudflareEnv();
+
+  if (env?.UPLOADS_BUCKET) {
+    await env.UPLOADS_BUCKET.delete(filename);
+    return;
+  }
+
   try {
     await unlink(path.join(UPLOADS_DIR, filename));
   } catch {

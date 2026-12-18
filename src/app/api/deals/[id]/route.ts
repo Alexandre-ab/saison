@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth-helpers";
-import { prisma } from "@/lib/prisma";
+import { getPrisma } from "@/lib/prisma";
 import { removeUploadedImage } from "@/lib/upload";
 
 export async function DELETE(
@@ -13,6 +13,7 @@ export async function DELETE(
   }
 
   const { id } = await context.params;
+  const prisma = await getPrisma();
 
   const deal = await prisma.deal.findUnique({
     where: { id },

@@ -31,10 +31,16 @@
   - Page protégée `/profile` accessible depuis le header (onglets **Mes deals publiés** et **Mes favoris**), pages globales `not-found.tsx` et `error.tsx`.
   - Audit final sécurité V1 par Codex : correction d'une faille de redirection ouverte (`/\evil.example`) dans `getSafeCallbackUrl`.
 
+- **Préparation déploiement Cloudflare (Workers + D1 + R2)** :
+  - Mise à jour Next.js `16.5.3`, ajout `@opennextjs/cloudflare@1.21.1`, `@prisma/adapter-d1@6.19.3` et `wrangler@4.176.0`.
+  - Configuration `open-next.config.ts`, `wrangler.jsonc` (`nodejs_compat`, bindings `DB` D1 et `UPLOADS_BUCKET` R2), helper `src/lib/cloudflare.ts` et `trustHost: true` sur Auth.js.
+  - Adaptation Prisma D1 (`getPrisma()` dans `src/lib/prisma.ts` : D1 sur Cloudflare, `dev.db` SQLite conservé en dev local) + votes compatibles D1 (sans transaction interactive) + migration SQL `migrations/0001_init.sql` et seed SQL `prisma/d1-seed.sql`.
+  - Adaptation stockage images (`src/lib/upload.ts`, `src/app/api/uploads/[filename]/route.ts`) : Cloudflare R2 en prod avec repli automatique sur `uploads/` en dev local.
+  - Vérifié en local dans le vrai runtime Cloudflare `workerd` (`opennextjs-cloudflare build` → `2,13 MiB` gzippé, compatible Free tier < 3 MiB, `GET /` → `200 OK` en 12 ms sur D1 local).
+
 ## Reste à faire (post-V1 / évolutions possibles)
-- Déploiement production (passage SQLite → PostgreSQL + stockage objet S3/R2 pour les photos uploadées).
-- Application mobile (les routes API `/api/*` et la logique `src/lib/*` sont déjà isolées et prêtes à être réutilisées).
-- Édition de deal, signalement de deal expiré par la communauté, pagination/scroll infini si le catalogue grandit.
+- Finaliser la mise en ligne Cloudflare (`wrangler login`, création D1 + R2, secrets `AUTH_SECRET`, `wrangler deploy`).
+- Prochaines fonctionnalités produit V2 (édition de bon plan, signalement expiré, profil public, pagination).
 
 ## Choix techniques
 - **Mode Hybride T3 Code** : implémentation directe pour garder un design beige cohérent et un code concis, couplée à 4 revues sécurité/cas limites déléguées à Codex (`gpt-6-luna`) sur les étapes sensibles (5, 6, 8 et audit final 9).

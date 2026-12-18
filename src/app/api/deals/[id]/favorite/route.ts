@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth-helpers";
-import { prisma } from "@/lib/prisma";
+import { getPrisma } from "@/lib/prisma";
 
 export async function POST(
   _request: Request,
@@ -16,6 +16,7 @@ export async function POST(
   }
 
   const { id: dealId } = await context.params;
+  const prisma = await getPrisma();
 
   const deal = await prisma.deal.findUnique({
     where: { id: dealId },

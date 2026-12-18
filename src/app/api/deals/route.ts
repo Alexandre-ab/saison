@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth-helpers";
 import { createDealSchema } from "@/lib/deal-schemas";
-import { prisma } from "@/lib/prisma";
+import { getPrisma } from "@/lib/prisma";
 import {
   MAX_IMAGE_BYTES,
   removeUploadedImage,
@@ -86,6 +86,7 @@ export async function POST(request: Request) {
   const savedImage = await saveUploadedImage(imageCheck.buffer, imageCheck.ext);
 
   try {
+    const prisma = await getPrisma();
     const deal = await prisma.deal.create({
       data: {
         title: parsed.data.title,

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { registerSchema } from "@/lib/auth-schemas";
 import { hashPassword } from "@/lib/password";
-import { prisma } from "@/lib/prisma";
+import { getPrisma } from "@/lib/prisma";
 
 export async function POST(request: Request) {
   let body: unknown;
@@ -21,6 +21,7 @@ export async function POST(request: Request) {
   }
 
   const { name, email, password } = parsed.data;
+  const prisma = await getPrisma();
 
   const existing = await prisma.user.findUnique({
     where: { email },
