@@ -105,6 +105,10 @@ export async function saveUploadedImage(
     return { filename, publicUrl: `/api/uploads/${filename}` };
   }
 
+  if (env) {
+    throw new Error("R2_NOT_CONFIGURED");
+  }
+
   await mkdir(UPLOADS_DIR, { recursive: true });
   await writeFile(path.join(UPLOADS_DIR, filename), buffer);
   return { filename, publicUrl: `/api/uploads/${filename}` };

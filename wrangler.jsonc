@@ -18,14 +18,15 @@
     {
       "binding": "DB",
       "database_name": "saison-db",
-      "database_id": "REPLACE_WITH_D1_DATABASE_ID",
+      "database_id": "61df8e5c-8cc5-4f81-a1a4-ca1487366ac6",
       "migrations_dir": "migrations"
     }
-  ],
-  "r2_buckets": [
-    {
-      "binding": "UPLOADS_BUCKET",
-      "bucket_name": "saison-uploads"
-    }
   ]
+  // Décommenter après activation de R2 dans le dashboard Cloudflare :
+  // "r2_buckets": [
+  //   {
+  //     "binding": "UPLOADS_BUCKET",
+  //     "bucket_name": "saison-uploads"
+  //   }
+  // ]
 }

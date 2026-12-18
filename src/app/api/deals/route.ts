@@ -83,7 +83,20 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: imageCheck.error }, { status: 400 });
   }
 
-  const savedImage = await saveUploadedImage(imageCheck.buffer, imageCheck.ext);
+  let savedImage: { filename: string; publicUrl: string };
+  try {
+    savedImage = await saveUploadedImage(imageCheck.buffer, imageCheck.ext);
+  } catch (err) {
+    const isR2Missing = err instanceof Error && err.message === "R2_NOT_CONFIGURED";
+    return NextResponse.json(
+      {
+        error: isR2Missing
+          ? "L'upload de photos nécessite l'activation de Cloudflare R2."
+          : "Impossible d'enregistrer la photo pour le moment.",
+      },
+      { status: isR2Missing ? 503 : 500 }
+    );
+  }
 
   try {
     const prisma = await getPrisma();
