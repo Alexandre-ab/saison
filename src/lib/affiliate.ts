@@ -166,6 +166,17 @@ export function isLikelyBot(userAgent: string | null): boolean {
   return BOT_UA_RE.test(userAgent);
 }
 
-export function parseClickSource(raw: string | null): "detail" | "mobile-cta" {
-  return raw === "mobile-cta" ? "mobile-cta" : "detail";
+export const CLICK_SOURCES = [
+  "detail",
+  "mobile-cta",
+  "feed-grid",
+  "feed-list",
+] as const;
+
+export type ClickSource = (typeof CLICK_SOURCES)[number];
+
+export function parseClickSource(
+  raw: string | null | undefined
+): ClickSource {
+  return CLICK_SOURCES.find((source) => source === raw) ?? "detail";
 }

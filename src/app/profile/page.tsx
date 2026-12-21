@@ -19,7 +19,7 @@ export default async function ProfilePage({
   const rawTab = Array.isArray(params.tab) ? params.tab[0] : params.tab;
   const activeTab = rawTab === "favorites" ? "favorites" : "posted";
 
-  const { postedDeals, favoriteDeals, favoriteIds, now } =
+  const { postedDeals, favoriteDeals, favoriteIds, userVotes, now } =
     await getUserProfileData(user.id);
 
   const initial = user.name.charAt(0).toUpperCase();
@@ -112,6 +112,7 @@ export default async function ProfilePage({
                   now={now}
                   isFavorited={favoriteIds.has(deal.id)}
                   isAuthenticated
+                  initialUserVote={userVotes.get(deal.id) ?? null}
                 />
                 <div className="flex justify-end">
                   <DeleteDealButton dealId={deal.id} compact />
@@ -142,6 +143,7 @@ export default async function ProfilePage({
               now={now}
               isFavorited
               isAuthenticated
+              initialUserVote={userVotes.get(deal.id) ?? null}
             />
           ))}
         </section>

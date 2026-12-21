@@ -13,10 +13,17 @@ export const SORT_OPTIONS = [
 
 export type SortOption = (typeof SORT_OPTIONS)[number]["value"];
 
+export type ViewMode = "grid" | "list";
+
+export const FEED_PAGE_SIZE = 24;
+
 const sortSchema = z.enum(["hot", "new", "expiring"]);
+const viewSchema = z.enum(["grid", "list"]);
 
 export interface FeedFilters {
   sort: SortOption;
+  view: ViewMode;
+  page: number;
   category?: CategoryValue;
   brand?: string;
   size?: string;
@@ -29,6 +36,8 @@ type SearchParamValue = string | string[] | undefined;
 
 export interface RawFeedSearchParams {
   sort?: SearchParamValue;
+  view?: SearchParamValue;
+  page?: SearchParamValue;
   category?: SearchParamValue;
   brand?: SearchParamValue;
   size?: SearchParamValue;
@@ -39,6 +48,14 @@ export interface RawFeedSearchParams {
 
 function firstParam(raw: SearchParamValue): string | undefined {
   return Array.isArray(raw) ? raw[0] : raw;
+}
+
+function parsePage(raw: SearchParamValue): number {
+  const value = firstParam(raw)?.trim();
+  if (!value || !/^\d+$/.test(value)) return 1;
+  const parsed = Number.parseInt(value, 10);
+  if (!Number.isFinite(parsed) || parsed < 1) return 1;
+  return Math.min(1000, parsed);
 }
 
 export function parseOptionalPrice(raw: SearchParamValue): number | undefined {
@@ -59,6 +76,9 @@ export function parseFeedFilters(params: RawFeedSearchParams): FeedFilters {
   const sortResult = sortSchema.safeParse(firstParam(params.sort));
   const sort: SortOption = sortResult.success ? sortResult.data : "hot";
 
+  const viewResult = viewSchema.safeParse(firstParam(params.view));
+  const view: ViewMode = viewResult.success ? viewResult.data : "grid";
+
   let minPrice = parseOptionalPrice(params.minPrice);
   let maxPrice = parseOptionalPrice(params.maxPrice);
   if (minPrice !== undefined && maxPrice !== undefined && minPrice > maxPrice) {
@@ -67,6 +87,8 @@ export function parseFeedFilters(params: RawFeedSearchParams): FeedFilters {
 
   return {
     sort,
+    view,
+    page: parsePage(params.page),
     category: parseCategoryFilter(firstParam(params.category)),
     brand: parseOptionalText(params.brand, 60),
     size: parseOptionalText(params.size, 20),
@@ -80,8 +102,27 @@ export function buildFeedHref(
   filters: Partial<FeedFilters>,
   overrides: Partial<FeedFilters> = {}
 ): string {
+  const resetsPage =
+    "sort" in overrides ||
+    "category" in overrides ||
+    "brand" in overrides ||
+    "size" in overrides ||
+    "minPrice" in overrides ||
+    "maxPrice" in overrides ||
+    "q" in overrides;
+
+  const rawPage =
+    "page" in overrides
+      ? overrides.page ?? 1
+      : resetsPage
+        ? 1
+        : filters.page ?? 1;
+  const page = Math.max(1, Math.min(1000, Math.floor(rawPage)));
+
   const merged: FeedFilters = {
     sort: overrides.sort ?? filters.sort ?? "hot",
+    view: overrides.view ?? filters.view ?? "grid",
+    page,
     category: "category" in overrides ? overrides.category : filters.category,
     brand: "brand" in overrides ? overrides.brand : filters.brand,
     size: "size" in overrides ? overrides.size : filters.size,
@@ -92,15 +133,50 @@ export function buildFeedHref(
 
   const query = new URLSearchParams();
   if (merged.sort !== "hot") query.set("sort", merged.sort);
+  if (merged.view !== "grid") query.set("view", merged.view);
   if (merged.category) query.set("category", merged.category);
   if (merged.brand) query.set("brand", merged.brand);
   if (merged.size) query.set("size", merged.size);
   if (merged.minPrice !== undefined) query.set("minPrice", String(merged.minPrice));
   if (merged.maxPrice !== undefined) query.set("maxPrice", String(merged.maxPrice));
   if (merged.q) query.set("q", merged.q);
+  if (merged.page > 1) query.set("page", String(merged.page));
 
   const qs = query.toString();
   return qs ? `/?${qs}` : "/";
+}
+
+export function hasActiveFeedFilters(filters: FeedFilters): boolean {
+  return Boolean(
+    filters.category ||
+      filters.brand ||
+      filters.size ||
+      filters.minPrice !== undefined ||
+      filters.maxPrice !== undefined ||
+      filters.q
+  );
+}
+
+export function paginateDeals<T>(
+  deals: T[],
+  page: number,
+  pageSize = FEED_PAGE_SIZE
+): {
+  items: T[];
+  currentPage: number;
+  totalPages: number;
+  totalCount: number;
+} {
+  const totalCount = deals.length;
+  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+  const currentPage = Math.max(1, Math.min(page, totalPages));
+  const start = (currentPage - 1) * pageSize;
+  return {
+    items: deals.slice(start, start + pageSize),
+    currentPage,
+    totalPages,
+    totalCount,
+  };
 }
 
 export function countActiveSecondaryFilters(filters: FeedFilters): number {

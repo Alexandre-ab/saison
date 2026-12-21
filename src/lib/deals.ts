@@ -156,6 +156,13 @@ export function getSafeExternalUrl(rawUrl: string): string | null {
   }
 }
 
+export function getMerchantDisplayName(rawUrl: string): string | null {
+  const safe = getSafeExternalUrl(rawUrl);
+  if (!safe) return null;
+  const host = new URL(safe).hostname.toLowerCase().replace(/^www\./, "");
+  return host || null;
+}
+
 export function formatShortDate(date: Date): string {
   return new Intl.DateTimeFormat("fr-FR", {
     day: "numeric",

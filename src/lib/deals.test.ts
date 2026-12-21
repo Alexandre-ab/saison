@@ -3,6 +3,7 @@ import {
   calculateDiscountPercent,
   formatPriceEur,
   getExpirationInfo,
+  getMerchantDisplayName,
   getSafeExternalUrl,
   getTemperatureTier,
   parseCategoryFilter,
@@ -141,5 +142,21 @@ describe("getSafeExternalUrl", () => {
     );
     expect(getSafeExternalUrl("javascript:alert(1)")).toBeNull();
     expect(getSafeExternalUrl("not-a-url")).toBeNull();
+  });
+});
+
+describe("getMerchantDisplayName", () => {
+  it("retourne le nom de domaine marchand sans www et en minuscules", () => {
+    expect(getMerchantDisplayName("https://www.zalando.fr/produit")).toBe("zalando.fr");
+    expect(getMerchantDisplayName("https://ENDCLOTHING.COM/eu/item?ref=1")).toBe(
+      "endclothing.com"
+    );
+    expect(getMerchantDisplayName("http://jdsports.fr/p")).toBe("jdsports.fr");
+  });
+
+  it("retourne null pour les URLs invalides ou non sûres", () => {
+    expect(getMerchantDisplayName("not-a-url")).toBeNull();
+    expect(getMerchantDisplayName("javascript:alert(1)")).toBeNull();
+    expect(getMerchantDisplayName("")).toBeNull();
   });
 });

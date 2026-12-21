@@ -11,7 +11,7 @@ import {
 } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Search, SlidersHorizontal, X } from "lucide-react";
+import { LayoutGrid, List, Search, SlidersHorizontal, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -21,8 +21,14 @@ import {
   parseOptionalPrice,
   type FeedFilters,
   type SortOption,
+  type ViewMode,
 } from "@/lib/feed-filters";
 import { cn } from "@/lib/utils";
+
+const VIEW_OPTIONS = [
+  { value: "grid", label: "Vue grille", Icon: LayoutGrid },
+  { value: "list", label: "Vue liste", Icon: List },
+] as const;
 
 interface FeedToolbarProps {
   filters: FeedFilters;
@@ -87,6 +93,7 @@ export function FeedToolbar({
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [pendingSort, setPendingSort] = useState<SortOption | null>(null);
+  const [pendingView, setPendingView] = useState<ViewMode | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
 
   const [brand, setBrand] = useState(filters.brand ?? "");
@@ -100,6 +107,8 @@ export function FeedToolbar({
 
   const activeSort: SortOption =
     isPending && pendingSort ? pendingSort : filters.sort;
+  const activeView: ViewMode =
+    isPending && pendingView ? pendingView : filters.view;
   const activeCount = countActiveSecondaryFilters(filters);
 
   // Indicateur de tri 100 % GPU (clip-path uniquement, zéro reflow)
@@ -147,6 +156,14 @@ export function FeedToolbar({
     setPendingSort(nextSort);
     startTransition(() => {
       router.push(buildFeedHref(filters, { sort: nextSort }));
+    });
+  }
+
+  function handleViewSelect(nextView: ViewMode) {
+    if (nextView === activeView) return;
+    setPendingView(nextView);
+    startTransition(() => {
+      router.push(buildFeedHref(filters, { view: nextView }), { scroll: false });
     });
   }
 
@@ -270,11 +287,39 @@ export function FeedToolbar({
                   onClick={() => handleSortSelect(option.value)}
                   aria-pressed={active}
                   className={cn(
-                    "relative z-10 min-h-9 rounded-full px-3 py-1.5 text-xs font-medium transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/60 focus-visible:ring-offset-1 cursor-pointer sm:min-h-7 sm:py-1",
+                    "relative z-10 min-h-11 rounded-full px-3 py-1.5 text-xs font-medium transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/60 focus-visible:ring-offset-1 cursor-pointer sm:min-h-7 sm:py-1",
                     active ? "text-surface" : "text-muted hover:text-foreground"
                   )}
                 >
                   {option.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div
+            role="group"
+            aria-label="Affichage"
+            className="inline-flex items-center rounded-full border border-input-border bg-surface p-1"
+          >
+            {VIEW_OPTIONS.map(({ value, label, Icon }) => {
+              const active = activeView === value;
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => handleViewSelect(value)}
+                  aria-pressed={active}
+                  aria-label={label}
+                  title={label}
+                  className={cn(
+                    "inline-flex h-11 w-11 items-center justify-center rounded-full transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/60 focus-visible:ring-offset-1 cursor-pointer sm:h-7 sm:w-8",
+                    active
+                      ? "bg-foreground text-surface"
+                      : "text-muted hover:text-foreground"
+                  )}
+                >
+                  <Icon className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                 </button>
               );
             })}

@@ -2,6 +2,8 @@ import { getPrisma } from "@/lib/prisma";
 import { SIZES_BY_CATEGORY } from "@/lib/deals";
 import {
   filterFeedDeals,
+  hasActiveFeedFilters,
+  paginateDeals,
   sortFeedDeals,
   type FeedFilters,
 } from "@/lib/feed-filters";
@@ -17,10 +19,12 @@ const dealCardSelect = {
   originalPriceCents: true,
   promoPriceCents: true,
   promoCode: true,
+  shopUrl: true,
   imageUrl: true,
   expiresAt: true,
   temperature: true,
   createdAt: true,
+  _count: { select: { comments: true } },
 } as const;
 
 export async function getUserFavoriteIds(userId?: string): Promise<Set<string>> {
@@ -33,19 +37,38 @@ export async function getUserFavoriteIds(userId?: string): Promise<Set<string>> 
   return new Set(rows.map((row) => row.dealId));
 }
 
+export async function getUserVotesMap(
+  userId?: string
+): Promise<Map<string, VoteValue>> {
+  if (!userId) return new Map();
+  const prisma = await getPrisma();
+  const rows = await prisma.vote.findMany({
+    where: { userId },
+    select: { dealId: true, value: true },
+  });
+  const map = new Map<string, VoteValue>();
+  for (const row of rows) {
+    if (row.value === 1 || row.value === -1) {
+      map.set(row.dealId, row.value);
+    }
+  }
+  return map;
+}
+
 export async function getHomeFeedDeals(
   filters: FeedFilters,
   currentUserId?: string
 ) {
   const now = new Date();
   const prisma = await getPrisma();
-  const [allDeals, favoriteIds] = await Promise.all([
+  const [allDeals, favoriteIds, userVotes] = await Promise.all([
     prisma.deal.findMany({
       where: { status: "published" },
       select: dealCardSelect,
       orderBy: { createdAt: "desc" },
     }),
     getUserFavoriteIds(currentUserId),
+    getUserVotesMap(currentUserId),
   ]);
 
   const brandPool = filters.category
@@ -67,9 +90,29 @@ export async function getHomeFeedDeals(
       );
 
   const filtered = filterFeedDeals(allDeals, filters);
-  const deals = sortFeedDeals(filtered, filters.sort, now);
+  const sorted = sortFeedDeals(filtered, filters.sort, now);
+  const paginated = paginateDeals(sorted, filters.page);
 
-  return { deals, availableBrands, availableSizes, favoriteIds, now };
+  const showTops = !hasActiveFeedFilters(filters) && paginated.currentPage === 1;
+  const activeDeals = allDeals.filter(
+    (d) => !d.expiresAt || d.expiresAt.getTime() > now.getTime()
+  );
+  const topDeals = showTops
+    ? sortFeedDeals(activeDeals, "hot", now).slice(0, 4)
+    : [];
+
+  return {
+    deals: paginated.items,
+    totalCount: paginated.totalCount,
+    currentPage: paginated.currentPage,
+    totalPages: paginated.totalPages,
+    topDeals,
+    availableBrands,
+    availableSizes,
+    favoriteIds,
+    userVotes,
+    now,
+  };
 }
 
 export async function getDealDetail(
@@ -95,7 +138,7 @@ export async function getDealDetail(
   // Offres en attente / rejetées : visibles uniquement par un admin
   if (!deal || (deal.status !== "published" && !isAdmin)) return null;
 
-  const [relatedRaw, existingVote, rawComments, favoriteIds] = await Promise.all([
+  const [relatedRaw, rawComments, favoriteIds, userVotes] = await Promise.all([
     prisma.deal.findMany({
       where: {
         id: { not: deal.id },
@@ -106,12 +149,6 @@ export async function getDealDetail(
       take: 8,
       select: dealCardSelect,
     }),
-    currentUserId
-      ? prisma.vote.findUnique({
-          where: { userId_dealId: { userId: currentUserId, dealId: deal.id } },
-          select: { value: true },
-        })
-      : Promise.resolve(null),
     prisma.comment.findMany({
       where: { dealId: deal.id },
       orderBy: { createdAt: "desc" },
@@ -123,12 +160,10 @@ export async function getDealDetail(
       },
     }),
     getUserFavoriteIds(currentUserId),
+    getUserVotesMap(currentUserId),
   ]);
 
-  const userVote: VoteValue | null =
-    existingVote?.value === 1 || existingVote?.value === -1
-      ? existingVote.value
-      : null;
+  const userVote: VoteValue | null = userVotes.get(deal.id) ?? null;
 
   const comments = rawComments.map((item) => ({
     id: item.id,
@@ -145,6 +180,7 @@ export async function getDealDetail(
     deal,
     related,
     userVote,
+    userVotes,
     comments,
     isFavorited: favoriteIds.has(deal.id),
     favoriteIds,
@@ -155,7 +191,7 @@ export async function getDealDetail(
 export async function getUserProfileData(userId: string) {
   const now = new Date();
   const prisma = await getPrisma();
-  const [postedDeals, favoriteRows] = await Promise.all([
+  const [postedDeals, favoriteRows, userVotes] = await Promise.all([
     prisma.deal.findMany({
       where: { authorId: userId, status: "published" },
       orderBy: { createdAt: "desc" },
@@ -166,10 +202,11 @@ export async function getUserProfileData(userId: string) {
       orderBy: { createdAt: "desc" },
       select: { deal: { select: dealCardSelect } },
     }),
+    getUserVotesMap(userId),
   ]);
 
   const favoriteDeals = favoriteRows.map((row) => row.deal);
   const favoriteIds = new Set(favoriteDeals.map((deal) => deal.id));
 
-  return { postedDeals, favoriteDeals, favoriteIds, now };
+  return { postedDeals, favoriteDeals, favoriteIds, userVotes, now };
 }

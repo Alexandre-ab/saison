@@ -4,6 +4,7 @@ import {
   domainMatches,
   findMatchingProgram,
   isLikelyBot,
+  parseClickSource,
   stripThirdPartyTracking,
   type AffiliateProgramConfig,
 } from "./affiliate";
@@ -101,4 +102,20 @@ describe("isLikelyBot", () => {
       false
     );
   });
+});
+
+describe("parseClickSource", () => {
+  it.each(["detail", "mobile-cta", "feed-grid", "feed-list"] as const)(
+    "accepte la source valide %s",
+    (source) => {
+      expect(parseClickSource(source)).toBe(source);
+    }
+  );
+
+  it.each([null, undefined, "", "invalid", "DETAIL", "feed-card"])(
+    "retombe sur detail pour la source invalide %s",
+    (source) => {
+      expect(parseClickSource(source)).toBe("detail");
+    }
+  );
 });

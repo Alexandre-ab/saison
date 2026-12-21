@@ -74,12 +74,15 @@
   - CLI `scripts/ingest-feed.ts` : décompression gzip automatique (octets magiques `1f 8b`, `gunzipSync` borné à 512 Mo) pour les flux Awin `.csv.gz`, mode `--all` (liste les sources, importe chaque source active avec son `minDiscount`, puis `PATCH` `lastSyncedAt` + `lastSummary`, y compris en cas d'échec ; code de sortie ≠ 0 si une source échoue).
   - `.github/workflows/ingest-feeds.yml` : cron `0 */6 * * *` + `workflow_dispatch`, Node 24, `npm ci`, `npm run feed:ingest -- --all` ; se termine proprement (notice) si `SAISON_URL` / `INGEST_SECRET` ne sont pas configurés.
   - Vérifié sur D1 local : `GET` sans auth `401`, Bearer `200` ; POST/DELETE en Bearer `401` ; PATCH Bearer avec `active` `400` ; import `.json.gz` 2 ajoutées / 1 filtrée ; `--all` sur une source injoignable → compte rendu « Échec : fetch failed » enregistré.
+- **Refonte du fil LNKD × Dealabs — Étape A** : pilules de marques directes avec « Autres », votes Chaud/Froid directement dans le fil, copie rapide du code promo, lien marchand direct `/go/[id]` (sources de clic `feed-grid` / `feed-list`, reconnues par `parseClickSource`), section « Tops du moment », bascule Vue Grille / Vue Liste Comparateur et pagination synchronisée dans l'URL. Cibles tactiles 44×44 px sur mobile pour le tri et la bascule d'affichage.
 
 ## Reste à faire (post-V1 / évolutions possibles)
 - Définir `ADMIN_EMAILS` en secret/variable sur Cloudflare Workers pour accéder à `/admin` en prod.
 - Appliquer `migrations/0003_ingestion.sql` sur D1 distant (`wrangler d1 migrations apply saison-db --remote`) et définir le secret `INGEST_SECRET` (≥ 16 caractères) sur Cloudflare Workers.
 - Appliquer `migrations/0004_feed_sources.sql` sur D1 distant puis définir les secrets GitHub `SAISON_URL` et `INGEST_SECRET` pour activer la synchro toutes les 6 h.
 - *(Optionnel)* Activer **R2 Object Storage** dans Cloudflare Dashboard + créer le bucket `saison-uploads` pour l'upload de nouvelles photos en prod.
+- **Étape B (fil)** : comparateur côte à côte, regroupement multi-marchands d'un même produit, signalement « expiré ».
+- **Étape C (fil)** : publication express d'un deal + branchement du 1er flux affilié (Awin / Effiliation).
 
 ## Choix techniques
 - **Mode Hybride T3 Code** : implémentation directe pour garder un design beige cohérent et un code concis, couplée à 4 revues sécurité/cas limites déléguées à Codex (`gpt-6-luna`) sur les étapes sensibles (5, 6, 8 et audit final 9).

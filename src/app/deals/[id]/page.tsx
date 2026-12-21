@@ -41,7 +41,7 @@ export default async function DealDetailPage({
     notFound();
   }
 
-  const { deal, related, userVote, comments, isFavorited, favoriteIds, now } =
+  const { deal, related, userVote, userVotes, comments, isFavorited, favoriteIds, now } =
     result;
   const discount = calculateDiscountPercent(
     deal.originalPriceCents,
@@ -273,6 +273,8 @@ export default async function DealDetailPage({
                 headingLevel="h3"
                 isFavorited={favoriteIds.has(item.id)}
                 isAuthenticated={Boolean(currentUser)}
+                initialUserVote={userVotes.get(item.id) ?? null}
+                callbackUrl={`/deals/${deal.id}`}
               />
             ))}
           </div>
