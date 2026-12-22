@@ -168,6 +168,17 @@ export function AuthForm({ mode, callbackUrl = "/" }: AuthFormProps) {
           />
         </div>
 
+        {!isRegister && (
+          <div className="-mt-2 flex justify-end">
+            <Link
+              href="/forgot-password"
+              className="inline-flex min-h-11 items-center rounded-md text-xs font-medium text-muted underline underline-offset-4 transition-colors duration-150 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/60 sm:min-h-9"
+            >
+              Mot de passe oublié ?
+            </Link>
+          </div>
+        )}
+
         {isRegister && <TurnstileWidget key={turnstileKey} onToken={setTurnstileToken} />}
 
         {error && (

@@ -112,6 +112,13 @@
   - **`/mentions-legales`** : tout vient de `src/lib/legal-info.ts`. Champs de l'éditeur vides (« À compléter… ») ; l'ancien contact inventé et la mention « à titre personnel » sont retirés. Référence corrigée : article 1-1 de la LCEN (l'article 6 ne traite plus de l'éditeur depuis la loi SREN de 2024).
   - **`/confidentialite`** : contact de l'éditeur, tailles et signalements ajoutés aux données collectées, paragraphe Turnstile affiché seulement si `NEXT_PUBLIC_TURNSTILE_SITE_KEY` est défini au build.
   - Tests : `legal-info.test.ts`, compléments pour `deals`, `deal-schemas`, `feed-sql` et `seo`. Parcours de publication vérifié sur une copie locale (D1 et R2 simulés). **Pas encore vérifié sur la prod.**
+- **ROADMAP V2 — Étape 7 : e-mails (Resend), mot de passe oublié et vérification d'adresse** :
+  - **Schéma** : `User.emailVerifiedAt` et modèle `AuthToken` (migration `migrations/0009_auth_tokens.sql`, appliquée en **local** uniquement). Comptes démo vérifiés dans les deux seeds.
+  - **Envoi** (`src/lib/email.ts`) : API REST de Resend via `fetch`, sans dépendance npm, 8 s max. Sans `RESEND_API_KEY`, rien n'est envoyé. Deux modèles FR (HTML échappé + texte). Les journaux ne contiennent ni adresse, ni lien, ni clé.
+  - **Jetons** (`src/lib/auth-tokens.ts`) : 32 octets aléatoires, seule l'empreinte SHA-256 est en base, valables 1 h, utilisables une fois ; en demander un nouveau révoque l'ancien.
+  - **API** (limitées par `RL_AUTH`) : `verify-email`, `resend-verification`, `forgot-password` (réponse toujours identique), `reset-password` ; l'inscription envoie le lien de confirmation.
+  - **Pages** : `/forgot-password`, `/reset-password`, `/verify-email` (confirmation au clic), lien « Mot de passe oublié ? » sur `/login`, badge ou bandeau sur `/profile`. `/confidentialite` mentionne Resend.
+  - Tests : `email.test.ts`, `auth-tokens.test.ts` (base SQLite temporaire). Parcours complet vérifié dans `workerd` sur une copie de la D1 locale, avec Resend simulé, et dans Chrome à 375 px. **Aucun e-mail réel envoyé, pas encore vérifié sur la prod.**
 
 ## Reste à faire (post-V1 / évolutions possibles)
 - Définir `ADMIN_EMAILS` en secret/variable sur Cloudflare Workers pour accéder à `/admin` en prod.
@@ -121,9 +128,11 @@
 - Appliquer `migrations/0006_reports.sql` sur D1 distant **avant** de déployer l'étape 3 (sinon `/admin`, la modération et les signalements échouent).
 - Appliquer `migrations/0007_user_sizes.sql` sur D1 distant **avant** de déployer l'étape 5 (sinon l'inscription, `/profile` et l'accueil des membres connectés échouent).
 - Appliquer `migrations/0008_lowest_price_30d.sql` sur D1 distant **avant** de déployer l'étape 6 (sinon l'accueil, les fiches, `/profile`, `/admin` et la publication échouent).
+- Appliquer `migrations/0009_auth_tokens.sql` sur D1 distant **avant** de déployer l'étape 7 (sinon l'inscription, `/profile` et le mot de passe oublié échouent).
+- **Activer l'envoi d'e-mails** : vérifier un domaine dont on est propriétaire sur Resend, puis définir `RESEND_API_KEY` et `EMAIL_FROM` sur le Worker. L'expéditeur par défaut `onboarding@resend.dev` n'écrit qu'à l'adresse du compte Resend, donc pas aux membres. Vérifier aussi `AUTH_URL` : les liens des e-mails en dépendent.
 - **Avant déploiement public : remplir `src/lib/legal-info.ts`** (nom, statut, SIRET, adresse, e-mail, directeur de la publication), à faire par le propriétaire. Tant que c'est vide, `/mentions-legales` affiche « À compléter dans src/lib/legal-info.ts ».
 - Mentions légales : la LCEN demande aussi le **téléphone** de l'éditeur et celui de l'hébergeur ; aucun champ n'existe encore. À confirmer sur Légifrance.
-- Créer un widget Turnstile, puis définir **les deux clés ensemble** : `NEXT_PUBLIC_TURNSTILE_SITE_KEY` au moment du build et le secret `TURNSTILE_SECRET_KEY` sur le Worker. Avec le secret seul, toute inscription et toute publication seraient refusées.
+- Créer un widget Turnstile, puis définir **les deux clés ensemble** : `NEXT_PUBLIC_TURNSTILE_SITE_KEY` au moment du build et le secret `TURNSTILE_SECRET_KEY` sur le Worker. Avec le secret seul, toute inscription, toute publication et toute demande de nouveau mot de passe seraient refusées.
 - Après ces migrations, secrets et déploiement : lancer `SAISON_URL=https://saison.saison-fr.workers.dev INGEST_SECRET=… npm run check:prod` **sans `dealId`** (le secret local du `.env` est utilisé si `INGEST_SECRET` n'est pas fourni).
 - **CPU de `scryptSync` à vérifier en prod** : le plan gratuit Workers limite chaque requête à 10 ms de CPU et un hachage en consomme environ 17 ms sur le Mac de dev. Lancer `npx wrangler tail saison`, faire une inscription puis une connexion, et chercher `exceededCpu` (erreur 1102) ; comparer avec le temps CPU affiché dans les métriques du Worker. En cas de dépassement : plan payant ou autre méthode de hachage.
 - Après déploiement : vérifier que `/robots.txt` et `/sitemap.xml` affichent la bonne adresse, puis déclarer le sitemap dans Google Search Console.
@@ -141,8 +150,13 @@
 
 - **Une décision admin efface les signalements** de l'offre (`PATCH /api/admin/deals/[id]/status`) : sinon une offre republiée serait masquée à nouveau dès le signalement suivant. « Clore » republie simplement une offre déjà en ligne.
 - **Vote écrit avant la température** dans `applyVote` : l'adaptateur Prisma pour D1 ignore les transactions (`rollback()` sans effet, vérifié en local). Un conflit arrête donc la suite avant de toucher à l'offre ; sur SQLite, le rollback est complet.
+- **E-mails envoyés après la réponse** (`after` de Next.js) à l'inscription et pour le mot de passe oublié : la durée de la réponse ne révèle pas si le compte existe. En contrepartie, un envoi raté n'est pas retenté (erreur dans les journaux du Worker) ; le membre peut redemander un lien.
 
 ## Problèmes connus
+- Changer de mot de passe ne déconnecte pas les sessions déjà ouvertes (JWT sans état). Correctif possible : comparer la date du dernier changement dans le callback `jwt`.
+- Une adresse non vérifiée ne bloque rien : le membre peut publier, voter et commenter.
+- Un même compte peut recevoir jusqu'à 10 e-mails de réinitialisation par minute (limite `RL_AUTH`), et chaque demande annule le lien précédent. Un délai minimal entre deux envois serait plus sûr.
+- Les jetons expirés ou utilisés restent en base (sans donnée exploitable) ; aucun nettoyage automatique.
 - Le prix le plus bas sur 30 jours est déclaré par le membre, sans contrôle : une valeur supérieure au prix initial est acceptée et gonfle la remise affichée. À surveiller en modération ; correctif possible : la refuser dans `createDealSchema`.
 - Les flux importés ne renseignent pas `lowestPrice30dCents` : leur remise reste calculée sur le prix annoncé par le marchand.
 - Sur D1, si la mise à jour de l'offre échoue juste après l'écriture du vote (panne, délai dépassé), le vote reste enregistré sans que la température change. Une vraie atomicité demanderait `env.DB.batch()`.

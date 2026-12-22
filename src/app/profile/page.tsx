@@ -1,10 +1,12 @@
 import Link from "next/link";
-import { Bookmark, Plus, Sparkles } from "lucide-react";
+import { BadgeCheck, Bookmark, Plus, Sparkles } from "lucide-react";
 import { DealCard } from "@/components/deal-card";
 import { DeleteDealButton } from "@/components/delete-deal-button";
+import { EmailVerificationBanner } from "@/components/email-verification-banner";
 import { ProfileSizesEditor } from "@/components/profile-sizes-editor";
+import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
-import { requireUserForPage } from "@/lib/auth-helpers";
+import { isEmailVerified, requireUserForPage } from "@/lib/auth-helpers";
 import { getUserProfileData, getUserSizes } from "@/lib/deals-queries";
 import { cn } from "@/lib/utils";
 
@@ -20,10 +22,12 @@ export default async function ProfilePage({
   const rawTab = Array.isArray(params.tab) ? params.tab[0] : params.tab;
   const activeTab = rawTab === "favorites" ? "favorites" : "posted";
 
-  const [{ postedDeals, favoriteDeals, favoriteIds, userVotes, now }, sizes] = await Promise.all([
-    getUserProfileData(user.id),
-    getUserSizes(user.id),
-  ]);
+  const [{ postedDeals, favoriteDeals, favoriteIds, userVotes, now }, sizes, emailVerified] =
+    await Promise.all([
+      getUserProfileData(user.id),
+      getUserSizes(user.id),
+      isEmailVerified(user.id),
+    ]);
 
   const initial = user.name.charAt(0).toUpperCase();
 
@@ -40,6 +44,12 @@ export default async function ProfilePage({
               {user.name}
             </h1>
             <p className="truncate text-sm text-muted">{user.email}</p>
+            {emailVerified && (
+              <Badge variant="subtle" className="mt-2 gap-1">
+                <BadgeCheck className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                E-mail vérifié
+              </Badge>
+            )}
           </div>
         </div>
 
@@ -54,6 +64,8 @@ export default async function ProfilePage({
           Publier un bon plan
         </Link>
       </section>
+
+      {!emailVerified && <EmailVerificationBanner />}
 
       <ProfileSizesEditor initialSizes={sizes} />
 

@@ -10,24 +10,27 @@ const DAY = 24 * HOUR;
 async function main() {
   const now = Date.now();
   const demoPasswordHash = hashPassword("saison123");
+  const emailVerifiedAt = new Date(now);
 
   const camille = await prisma.user.upsert({
     where: { email: "camille@saison.local" },
-    update: { passwordHash: demoPasswordHash },
+    update: { passwordHash: demoPasswordHash, emailVerifiedAt },
     create: {
       name: "Camille",
       email: "camille@saison.local",
       passwordHash: demoPasswordHash,
+      emailVerifiedAt,
     },
   });
 
   const alex = await prisma.user.upsert({
     where: { email: "alex@saison.local" },
-    update: { passwordHash: demoPasswordHash },
+    update: { passwordHash: demoPasswordHash, emailVerifiedAt },
     create: {
       name: "Alex",
       email: "alex@saison.local",
       passwordHash: demoPasswordHash,
+      emailVerifiedAt,
     },
   });
 

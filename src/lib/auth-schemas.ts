@@ -21,6 +21,10 @@ export const registerSchema = loginSchema.extend({
 export const REGISTER_NEUTRAL_MESSAGE =
   "Si cette adresse est disponible, ton compte a été créé. Tu peux maintenant te connecter.";
 
+/** Même réponse que le compte existe ou non. */
+export const FORGOT_PASSWORD_NEUTRAL_MESSAGE =
+  "Si un compte existe avec cette adresse, un lien valable 1 heure vient de lui être envoyé. Pense à vérifier tes courriers indésirables.";
+
 /** Code d'erreur Auth.js renvoyé au formulaire quand la connexion est limitée. */
 export const RATE_LIMITED_CODE = "rate_limited";
 

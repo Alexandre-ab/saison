@@ -11,6 +11,8 @@ declare global {
     ADMIN_EMAILS?: string;
     INGEST_SECRET?: string;
     TURNSTILE_SECRET_KEY?: string;
+    RESEND_API_KEY?: string;
+    EMAIL_FROM?: string;
     RL_AUTH?: RateLimit;
     RL_WRITE?: RateLimit;
   }

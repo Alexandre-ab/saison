@@ -18,7 +18,7 @@ export default function ConfidentialitePage() {
     <LegalPage
       title="Confidentialité & Cookies"
       subtitle="Saison collecte le strict minimum pour faire fonctionner votre compte et ne dépose aucun cookie publicitaire tiers."
-      updatedAt="22 décembre 2026"
+      updatedAt="23 décembre 2026"
     >
       <section>
         <h2>1. Données collectées</h2>
@@ -37,6 +37,12 @@ export default function ConfidentialitePage() {
             offre et par boutique (date et origine du clic uniquement, sans
             adresse IP ni identifiant personnel).
           </li>
+          <li>
+            <strong>E-mails de service</strong> : pour confirmer votre adresse ou
+            changer votre mot de passe, votre pseudo et votre adresse e-mail sont
+            transmis à notre prestataire d&apos;envoi, Resend. Aucun e-mail
+            publicitaire n&apos;est envoyé.
+          </li>
         </ul>
       </section>
 
@@ -53,8 +59,8 @@ export default function ConfidentialitePage() {
         </p>
         {isTurnstileEnabled && (
           <p className="mt-3">
-            <strong>Vérification anti-robot</strong> : l&apos;inscription et la
-            publication d&apos;une offre chargent Cloudflare Turnstile. Cloudflare
+            <strong>Vérification anti-robot</strong> : l&apos;inscription, la
+            demande de nouveau mot de passe et la publication d&apos;une offre chargent Cloudflare Turnstile. Cloudflare
             reçoit alors votre adresse IP et des données techniques de votre
             navigateur, uniquement pour bloquer les robots (
             <a

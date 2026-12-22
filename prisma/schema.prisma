@@ -8,18 +8,36 @@ datasource db {
 }
 
 model User {
-  id           String     @id @default(cuid())
-  name         String
-  email        String     @unique
-  passwordHash String
-  sizes        String     @default("[]")
-  createdAt    DateTime   @default(now())
+  id              String    @id @default(cuid())
+  name            String
+  email           String    @unique
+  passwordHash    String
+  emailVerifiedAt DateTime?
+  sizes           String    @default("[]")
+  createdAt       DateTime  @default(now())
 
-  deals     Deal[]
-  votes     Vote[]
-  comments  Comment[]
-  favorites Favorite[]
-  reports   Report[]
+  deals      Deal[]
+  votes      Vote[]
+  comments   Comment[]
+  favorites  Favorite[]
+  reports    Report[]
+  authTokens AuthToken[]
+}
+
+/// Lien envoyé par e-mail : seule l'empreinte SHA-256 du jeton est enregistrée.
+model AuthToken {
+  id        String    @id @default(cuid())
+  userId    String
+  purpose   String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose])
+  @@index([expiresAt])
 }
 
 model Deal {
