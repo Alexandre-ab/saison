@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth-helpers";
+import { computeHotScore } from "@/lib/feed-filters";
 import { getPrisma } from "@/lib/prisma";
 import { computeNextVote, voteSchema, type VoteValue } from "@/lib/vote-schemas";
 
@@ -36,7 +37,7 @@ export async function POST(
     const [deal, existing] = await Promise.all([
       prisma.deal.findUnique({
         where: { id: dealId, status: "published" },
-        select: { id: true, expiresAt: true },
+        select: { id: true, expiresAt: true, temperature: true, createdAt: true },
       }),
       prisma.vote.findUnique({
         where: { userId_dealId: { userId: user.id, dealId } },
@@ -60,6 +61,16 @@ export async function POST(
 
     const { nextValue, delta } = computeNextVote(current, clicked);
 
+    const applyDelta = () =>
+      prisma.deal.update({
+        where: { id: dealId },
+        data: {
+          temperature: { increment: delta },
+          hotScore: computeHotScore(deal.temperature + delta, deal.createdAt),
+        },
+        select: { temperature: true },
+      });
+
     // Compatible SQLite local et Cloudflare D1 (pas de transaction interactive)
     if (nextValue === null && existing) {
       const deleted = await prisma.vote.deleteMany({
@@ -71,11 +82,7 @@ export async function POST(
           { status: 409 }
         );
       }
-      const updatedDeal = await prisma.deal.update({
-        where: { id: dealId },
-        data: { temperature: { increment: delta } },
-        select: { temperature: true },
-      });
+      const updatedDeal = await applyDelta();
       return NextResponse.json({
         temperature: updatedDeal.temperature,
         userVote: null,
@@ -93,11 +100,7 @@ export async function POST(
           { status: 409 }
         );
       }
-      const updatedDeal = await prisma.deal.update({
-        where: { id: dealId },
-        data: { temperature: { increment: delta } },
-        select: { temperature: true },
-      });
+      const updatedDeal = await applyDelta();
       return NextResponse.json({
         temperature: updatedDeal.temperature,
         userVote: nextValue,
@@ -108,11 +111,7 @@ export async function POST(
       prisma.vote.create({
         data: { userId: user.id, dealId, value: nextValue! },
       }),
-      prisma.deal.update({
-        where: { id: dealId },
-        data: { temperature: { increment: delta } },
-        select: { temperature: true },
-      }),
+      applyDelta(),
     ]);
 
     return NextResponse.json({

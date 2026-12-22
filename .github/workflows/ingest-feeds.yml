@@ -46,3 +46,11 @@ jobs:
       - name: Synchroniser les sources actives
         if: steps.config.outputs.ready == 'true'
         run: npm run feed:ingest -- --all
+
+      # Exécuté même si une source a échoué : la fraîcheur du tri n'en dépend pas
+      - name: Recalculer le score « Tendances »
+        if: ${{ !cancelled() && steps.config.outputs.ready == 'true' }}
+        run: |
+          curl --fail-with-body --silent --show-error --max-time 300 \
+            -X POST "$SAISON_URL/api/admin/recompute-hot-score" \
+            -H "Authorization: Bearer $INGEST_SECRET"

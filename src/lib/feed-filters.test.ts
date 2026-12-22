@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildFeedHref,
+  computeHotScore,
   filterFeedDeals,
   hasActiveFeedFilters,
   paginateDeals,
@@ -181,6 +182,38 @@ describe("filterFeedDeals", () => {
       parseFeedFilters({ size: "42", minPrice: "50", maxPrice: "120" })
     );
     expect(bySizeAndPrice.map((d) => d.id)).toEqual(["runner"]);
+  });
+});
+
+describe("computeHotScore", () => {
+  const nowMs = now.getTime();
+  const hoursAgo = (hours: number) => new Date(nowMs - hours * 60 * 60 * 1000);
+
+  it("applique la formule à l'âge 0 et traite une date future comme un âge 0", () => {
+    const fresh = computeHotScore(20, now, nowMs);
+    expect(fresh).toBeCloseTo(20 / 2 ** 0.35, 10);
+    expect(computeHotScore(20, hoursAgo(-5), nowMs)).toBe(fresh);
+  });
+
+  it("fait baisser le score d'une offre chaude avec l'âge", () => {
+    // 14 h + 2 = 16, et 16^0,35 = 2^1,4
+    expect(computeHotScore(20, hoursAgo(14), nowMs)).toBeCloseTo(20 / 2 ** 1.4, 10);
+    const scores = [0, 1, 24, 240].map((age) => computeHotScore(20, hoursAgo(age), nowMs));
+    expect(scores).toEqual([...scores].sort((a, b) => b - a));
+    expect(new Set(scores).size).toBe(scores.length);
+  });
+
+  it("reste à 0 pour une température nulle, quel que soit l'âge", () => {
+    expect(computeHotScore(0, now, nowMs)).toBe(0);
+    expect(computeHotScore(0, hoursAgo(48), nowMs)).toBe(0);
+  });
+
+  it("garde un score négatif pour une offre froide, qui remonte vers 0 avec l'âge", () => {
+    const fresh = computeHotScore(-10, now, nowMs);
+    const old = computeHotScore(-10, hoursAgo(48), nowMs);
+    expect(fresh).toBeCloseTo(-10 / 2 ** 0.35, 10);
+    expect(old).toBeGreaterThan(fresh);
+    expect(old).toBeLessThan(0);
   });
 });
 

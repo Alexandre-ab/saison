@@ -16,3 +16,6 @@ INSERT OR IGNORE INTO "Deal" ("id", "title", "brand", "category", "language", "s
 INSERT OR IGNORE INTO "Comment" ("id", "body", "userId", "dealId", "createdAt") VALUES
   ('comment_1', 'Taille normalement, pris en 42 et le code SAISON20 passe bien au panier.', 'seed_alex', 'deal_1', '2026-12-18T06:30:11.210Z'),
   ('comment_2', 'Heavyweight fabric feels super clean, boxy fit so stick to your usual size.', 'seed_camille', 'deal_2', '2026-12-18T07:30:11.210Z');
+
+-- Score « Tendances » initial, affiné par POST /api/admin/recompute-hot-score
+UPDATE "Deal" SET "hotScore" = CAST("temperature" AS REAL) WHERE "hotScore" = 0;

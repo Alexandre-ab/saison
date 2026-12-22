@@ -1,49 +1,32 @@
 import { getPrisma } from "@/lib/prisma";
 import { SIZES_BY_CATEGORY } from "@/lib/deals";
-import {
-  filterFeedDeals,
-  hasActiveFeedFilters,
-  paginateDeals,
-  sortFeedDeals,
-  type FeedFilters,
-} from "@/lib/feed-filters";
+import { FEED_PAGE_SIZE, hasActiveFeedFilters, type FeedFilters } from "@/lib/feed-filters";
+import { buildDealBaseWhere, dealCardSelect, queryFeedDealsPage } from "@/lib/feed-sql";
 import { type VoteValue } from "@/lib/vote-schemas";
 
-const dealCardSelect = {
-  id: true,
-  title: true,
-  brand: true,
-  category: true,
-  language: true,
-  sizes: true,
-  originalPriceCents: true,
-  promoPriceCents: true,
-  promoCode: true,
-  shopUrl: true,
-  imageUrl: true,
-  expiresAt: true,
-  temperature: true,
-  createdAt: true,
-  _count: { select: { comments: true } },
-} as const;
-
-export async function getUserFavoriteIds(userId?: string): Promise<Set<string>> {
-  if (!userId) return new Set();
+/** Favoris de l'utilisateur, limités à `dealIds` si fourni. */
+export async function getUserFavoriteIds(
+  userId?: string,
+  dealIds?: string[]
+): Promise<Set<string>> {
+  if (!userId || dealIds?.length === 0) return new Set();
   const prisma = await getPrisma();
   const rows = await prisma.favorite.findMany({
-    where: { userId },
+    where: { userId, ...(dealIds ? { dealId: { in: dealIds } } : {}) },
     select: { dealId: true },
   });
   return new Set(rows.map((row) => row.dealId));
 }
 
+/** Votes de l'utilisateur, limités à `dealIds` si fourni. */
 export async function getUserVotesMap(
-  userId?: string
+  userId?: string,
+  dealIds?: string[]
 ): Promise<Map<string, VoteValue>> {
-  if (!userId) return new Map();
+  if (!userId || dealIds?.length === 0) return new Map();
   const prisma = await getPrisma();
   const rows = await prisma.vote.findMany({
-    where: { userId },
+    where: { userId, ...(dealIds ? { dealId: { in: dealIds } } : {}) },
     select: { dealId: true, value: true },
   });
   const map = new Map<string, VoteValue>();
@@ -61,23 +44,40 @@ export async function getHomeFeedDeals(
 ) {
   const now = new Date();
   const prisma = await getPrisma();
-  const [allDeals, favoriteIds, userVotes] = await Promise.all([
-    prisma.deal.findMany({
-      where: { status: "published" },
-      select: dealCardSelect,
-      orderBy: { createdAt: "desc" },
+  const [page, totalCount, topDeals, brandRows] = await Promise.all([
+    queryFeedDealsPage(prisma, filters, { cursor: null, limit: FEED_PAGE_SIZE, now }),
+    prisma.deal.count({ where: buildDealBaseWhere(filters) }),
+    hasActiveFeedFilters(filters)
+      ? []
+      : prisma.deal.findMany({
+          where: {
+            status: "published",
+            OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+          },
+          orderBy: [{ hotScore: "desc" }, { createdAt: "desc" }, { id: "desc" }],
+          take: 4,
+          select: dealCardSelect,
+        }),
+    prisma.deal.groupBy({
+      by: ["brand"],
+      where: {
+        status: "published",
+        ...(filters.category ? { category: filters.category } : {}),
+      },
+      orderBy: { brand: "asc" },
+      take: 200,
     }),
-    getUserFavoriteIds(currentUserId),
-    getUserVotesMap(currentUserId),
   ]);
 
-  const brandPool = filters.category
-    ? allDeals.filter((d) => d.category === filters.category)
-    : allDeals;
+  const dealIds = Array.from(new Set([...page.deals, ...topDeals].map((deal) => deal.id)));
+  const [favoriteIds, userVotes] = await Promise.all([
+    getUserFavoriteIds(currentUserId, dealIds),
+    getUserVotesMap(currentUserId, dealIds),
+  ]);
 
-  const availableBrands = Array.from(
-    new Set(brandPool.map((deal) => deal.brand))
-  ).sort((a, b) => a.localeCompare(b, "fr"));
+  const availableBrands = brandRows
+    .map((row) => row.brand)
+    .sort((a, b) => a.localeCompare(b, "fr"));
 
   const availableSizes: string[] = filters.category
     ? [...SIZES_BY_CATEGORY[filters.category]]
@@ -89,23 +89,10 @@ export async function getHomeFeedDeals(
         ])
       );
 
-  const filtered = filterFeedDeals(allDeals, filters);
-  const sorted = sortFeedDeals(filtered, filters.sort, now);
-  const paginated = paginateDeals(sorted, filters.page);
-
-  const showTops = !hasActiveFeedFilters(filters) && paginated.currentPage === 1;
-  const activeDeals = allDeals.filter(
-    (d) => !d.expiresAt || d.expiresAt.getTime() > now.getTime()
-  );
-  const topDeals = showTops
-    ? sortFeedDeals(activeDeals, "hot", now).slice(0, 4)
-    : [];
-
   return {
-    deals: paginated.items,
-    totalCount: paginated.totalCount,
-    currentPage: paginated.currentPage,
-    totalPages: paginated.totalPages,
+    deals: page.deals,
+    nextCursor: page.nextCursor,
+    totalCount,
     topDeals,
     availableBrands,
     availableSizes,

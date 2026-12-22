@@ -16,6 +16,7 @@ interface InlineVoteControlsProps {
   variant?: "compact" | "row";
   showOrb?: boolean;
   callbackUrl?: string;
+  onTemperatureChange?: (dealId: string, temperature: number) => void;
   className?: string;
 }
 
@@ -32,6 +33,7 @@ export function InlineVoteControls({
   variant = "compact",
   showOrb = true,
   callbackUrl = "/",
+  onTemperatureChange,
   className,
 }: InlineVoteControlsProps) {
   const router = useRouter();
@@ -81,6 +83,7 @@ export function InlineVoteControls({
       }
 
       setTemperature(data.temperature);
+      onTemperatureChange?.(dealId, data.temperature);
       setUserVote(data.userVote ?? null);
       setStatus("Vote enregistré.");
       router.refresh();

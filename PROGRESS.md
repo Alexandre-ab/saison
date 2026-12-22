@@ -75,11 +75,19 @@
   - `.github/workflows/ingest-feeds.yml` : cron `0 */6 * * *` + `workflow_dispatch`, Node 24, `npm ci`, `npm run feed:ingest -- --all` ; se termine proprement (notice) si `SAISON_URL` / `INGEST_SECRET` ne sont pas configurés.
   - Vérifié sur D1 local : `GET` sans auth `401`, Bearer `200` ; POST/DELETE en Bearer `401` ; PATCH Bearer avec `active` `400` ; import `.json.gz` 2 ajoutées / 1 filtrée ; `--all` sur une source injoignable → compte rendu « Échec : fetch failed » enregistré.
 - **Refonte du fil LNKD × Dealabs — Étape A** : pilules de marques directes avec « Autres », votes Chaud/Froid directement dans le fil, copie rapide du code promo, lien marchand direct `/go/[id]` (sources de clic `feed-grid` / `feed-list`, reconnues par `parseClickSource`), section « Tops du moment », bascule Vue Grille / Vue Liste Comparateur et pagination synchronisée dans l'URL. Cibles tactiles 44×44 px sur mobile pour le tri et la bascule d'affichage.
+- **ROADMAP V2 — Étape 1 : pagination et tri en SQL** :
+  - `Deal.hotScore` (index, migration `migrations/0005_hot_score.sql`, appliquée en **local** uniquement) : score « Tendances » pondéré par la fraîcheur, recalculé à chaque vote et par `POST /api/admin/recompute-hot-score` (Bearer `INGEST_SECRET` ou admin, lectures par 200, un seul `UPDATE … CASE` paramétré par lot de 33 offres), appelé toutes les 6 h par la GitHub Action.
+  - `src/lib/feed-sql.ts` : filtres, tri et pagination par curseur en SQL (24 offres par page), par phases successives (offres actives, sans date, puis expirées). Favoris et votes chargés uniquement pour les offres affichées.
+  - Liste des marques dédoublonnée en SQL (`groupBy` Prisma : `GROUP BY … LIMIT 200`).
+  - `GET /api/deals` (mêmes filtres que l'accueil + `cursor`) et `FeedDealsList` : bouton « Voir plus », « X sur Y offres affichées », erreur avec « Réessayer ». Remplace `FeedPagination` ; `?page=` est désormais ignoré.
+  - Vérifié sur SQLite et D1 local avec 130 offres : mêmes offres et même ordre que l'ancien tri en mémoire (hors ex æquo), sans doublon ni oubli, aucune erreur d'hydratation.
+  - Tests automatisés : `computeHotScore`, curseur et filtres SQL, et parité d'ordre `queryFeedDealsPage` / `sortFeedDeals` sur 50 offres pour les 3 tris (`src/lib/feed-sql.test.ts`, base SQLite temporaire créée depuis `migrations/`).
 
 ## Reste à faire (post-V1 / évolutions possibles)
 - Définir `ADMIN_EMAILS` en secret/variable sur Cloudflare Workers pour accéder à `/admin` en prod.
 - Appliquer `migrations/0003_ingestion.sql` sur D1 distant (`wrangler d1 migrations apply saison-db --remote`) et définir le secret `INGEST_SECRET` (≥ 16 caractères) sur Cloudflare Workers.
 - Appliquer `migrations/0004_feed_sources.sql` sur D1 distant puis définir les secrets GitHub `SAISON_URL` et `INGEST_SECRET` pour activer la synchro toutes les 6 h.
+- Appliquer `migrations/0005_hot_score.sql` sur D1 distant **avant** de déployer l'étape 1 (sinon l'accueil échoue), puis lancer une fois `POST /api/admin/recompute-hot-score`.
 - *(Optionnel)* Activer **R2 Object Storage** dans Cloudflare Dashboard + créer le bucket `saison-uploads` pour l'upload de nouvelles photos en prod.
 - **Étape B (fil)** : comparateur côte à côte, regroupement multi-marchands d'un même produit, signalement « expiré ».
 - **Étape C (fil)** : publication express d'un deal + branchement du 1er flux affilié (Awin / Effiliation).
@@ -88,8 +96,14 @@
 - **Mode Hybride T3 Code** : implémentation directe pour garder un design beige cohérent et un code concis, couplée à 4 revues sécurité/cas limites déléguées à Codex (`gpt-6-luna`) sur les étapes sensibles (5, 6, 8 et audit final 9).
 - **Température friendly sans chiffres (`TemperatureOrb`)** : score entier en base pour le tri *Hot*, rendu éditorial circulaire avec filet fin progressif et icônes vectorielles (`Flame` / `Sparkles` / `Snowflake`).
 - **Sécurité serveur** : Zod sur toutes les entrées, `scryptSync` pour les mots de passe, magic bytes + `nosniff` pour les uploads, contrôle d'appartenance atomique sur les suppressions, validation stricte d'origine sur `callbackUrl` et `http/https` + `rel="noopener noreferrer"` sur les liens marchands.
+- **Curseur `phase:id`** plutôt que des numéros de page : chaque phase trie sur des colonnes sans `NULL`, et l'`id` départage les ex æquo.
+- **Recalcul de `hotScore` par lots de 33** : `CASE` + `IN` utilisent 3 paramètres par offre et D1 refuse plus de 100 paramètres par requête (un lot de 40 échoue sur D1, mais passe sur SQLite local).
+- **1re page rendue par le serveur**, suite chargée côté client : l'ordre affiché ne bouge pas après un vote une fois « Voir plus » utilisé ; changer de filtre, de tri ou de vue repart de la 1re page.
 
 ## Problèmes connus
+- Recherche : `LIKE` SQLite ne reconnaît pas les accents (« ecru » ne trouve plus « Écru ») et n'ignore la casse que pour l'ASCII. Le filtre marque exige l'orthographe exacte. Recherche tronquée à 48 octets (limite D1 des motifs `LIKE`).
+- Le recalcul de `hotScore` coûte au plus 8 requêtes D1 par tranche de 200 offres publiées : le plafond de 50 requêtes par appel du plan gratuit Cloudflare serait atteint vers 1 200 offres.
+- Si la dernière offre affichée change de rang ou est supprimée avant « Voir plus », quelques offres peuvent être sautées jusqu'au prochain rechargement.
 - Un lot d'ingestion contenant une seule ligne invalide est refusé en entier (`400`) : le script CLI pré-valide chaque ligne et écarte les invalides avant envoi.
 - Les doublons par URL comparent l'URL nettoyée des offres partageant le même chemin (`startsWith origin+pathname`) ; deux URL différentes pour le même produit ne sont pas détectées.
 - Le contrôle SSRF porte sur l'URL saisie (pas de résolution DNS ni de suivi des redirections) ; le téléchargement des flux s'exécute dans la GitHub Action, jamais dans le Worker.

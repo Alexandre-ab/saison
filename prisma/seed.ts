@@ -1,4 +1,5 @@
 import { PrismaClient } from "@prisma/client";
+import { computeHotScore } from "../src/lib/feed-filters";
 import { hashPassword } from "../src/lib/password";
 
 const prisma = new PrismaClient();
@@ -155,7 +156,14 @@ async function main() {
     },
   ];
 
-  await prisma.deal.createMany({ data: deals });
+  const createdAt = new Date(now);
+  await prisma.deal.createMany({
+    data: deals.map((d) => ({
+      ...d,
+      createdAt,
+      hotScore: computeHotScore(d.temperature, createdAt, now),
+    })),
+  });
 
   const firstDeal = await prisma.deal.findFirst({
     where: { title: deals[0]!.title },

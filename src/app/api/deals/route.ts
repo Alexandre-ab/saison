@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth-helpers";
 import { createDealSchema } from "@/lib/deal-schemas";
+import { getUserFavoriteIds, getUserVotesMap } from "@/lib/deals-queries";
+import { FEED_PAGE_SIZE, parseFeedFilters } from "@/lib/feed-filters";
+import { parseFeedCursor, queryFeedDealsPage, serializeFeedPage } from "@/lib/feed-sql";
 import { getPrisma } from "@/lib/prisma";
 import {
   MAX_IMAGE_BYTES,
@@ -19,6 +22,37 @@ function readStringField(formData: FormData, key: string): string {
 function readNumberField(formData: FormData, key: string): number {
   const raw = readStringField(formData, key).replace(",", ".");
   return Number(raw);
+}
+
+/** Page suivante du fil (« Voir plus »), avec les mêmes filtres que l'accueil. */
+export async function GET(request: Request) {
+  const { searchParams } = new URL(request.url);
+  const filters = parseFeedFilters(Object.fromEntries(searchParams));
+  const cursor = parseFeedCursor(searchParams.get("cursor"));
+  const now = new Date();
+
+  try {
+    const [user, prisma] = await Promise.all([getCurrentUser(), getPrisma()]);
+    const page = await queryFeedDealsPage(prisma, filters, {
+      cursor,
+      limit: FEED_PAGE_SIZE,
+      now,
+    });
+    const dealIds = page.deals.map((deal) => deal.id);
+    const [favoriteIds, userVotes] = await Promise.all([
+      getUserFavoriteIds(user?.id, dealIds),
+      getUserVotesMap(user?.id, dealIds),
+    ]);
+
+    return NextResponse.json(serializeFeedPage({ ...page, favoriteIds, userVotes, now }), {
+      headers: { "Cache-Control": "private, no-store" },
+    });
+  } catch {
+    return NextResponse.json(
+      { error: "Impossible de charger les offres pour le moment." },
+      { status: 500 }
+    );
+  }
 }
 
 export async function POST(request: Request) {

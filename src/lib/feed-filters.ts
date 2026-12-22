@@ -239,7 +239,12 @@ export function filterFeedDeals<T extends FilterableDeal>(
   });
 }
 
-function hotScore(temperature: number, createdAt: Date, nowMs: number): number {
+/** Température pondérée par la fraîcheur (tri « Tendances »), stockée dans `Deal.hotScore`. */
+export function computeHotScore(
+  temperature: number,
+  createdAt: Date,
+  nowMs = Date.now()
+): number {
   const ageHours = Math.max(0, (nowMs - createdAt.getTime()) / (60 * 60 * 1000));
   return temperature / Math.pow(ageHours + 2, 0.35);
 }
@@ -266,8 +271,8 @@ export function sortFeedDeals<
     }
 
     const scoreDiff =
-      hotScore(b.temperature, b.createdAt, nowMs) -
-      hotScore(a.temperature, a.createdAt, nowMs);
+      computeHotScore(b.temperature, b.createdAt, nowMs) -
+      computeHotScore(a.temperature, a.createdAt, nowMs);
     if (Math.abs(scoreDiff) > 0.0001) return scoreDiff;
     return b.createdAt.getTime() - a.createdAt.getTime();
   });

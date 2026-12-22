@@ -43,6 +43,7 @@ interface DealCardProps {
   initialUserVote?: VoteValue | null;
   headingLevel?: "h2" | "h3";
   callbackUrl?: string;
+  onTemperatureChange?: (dealId: string, temperature: number) => void;
 }
 
 export function DealCard({
@@ -53,6 +54,7 @@ export function DealCard({
   initialUserVote = null,
   headingLevel = "h2",
   callbackUrl,
+  onTemperatureChange,
 }: DealCardProps) {
   const discount = calculateDiscountPercent(
     deal.originalPriceCents,
@@ -90,7 +92,7 @@ export function DealCard({
           ) : (
             <span />
           )}
-          {/* Seul médaillon de la carte : mis à jour via router.refresh() après un vote */}
+          {/* Seul médaillon de la carte : mis à jour après un vote via router.refresh() ou onTemperatureChange */}
           <TemperatureOrb score={deal.temperature} />
         </div>
 
@@ -162,6 +164,7 @@ export function DealCard({
               variant="compact"
               showOrb={false}
               callbackUrl={callbackUrl}
+              onTemperatureChange={onTemperatureChange}
             />
             {safeShopUrl && (
               <a

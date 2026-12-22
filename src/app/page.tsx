@@ -3,8 +3,7 @@ import { Flame } from "lucide-react";
 import { BrandPills } from "@/components/brand-pills";
 import { CategoryPills } from "@/components/category-pills";
 import { DealCard } from "@/components/deal-card";
-import { DealListRow } from "@/components/deal-list-row";
-import { FeedPagination } from "@/components/feed-pagination";
+import { FeedDealsList } from "@/components/feed-deals-list";
 import { FeedToolbar } from "@/components/feed-toolbar";
 import { getCurrentUser } from "@/lib/auth-helpers";
 import { getCategoryLabel } from "@/lib/deals";
@@ -15,10 +14,9 @@ import {
   parseFeedFilters,
   type RawFeedSearchParams,
 } from "@/lib/feed-filters";
+import { serializeFeedPage } from "@/lib/feed-sql";
 
 export const dynamic = "force-dynamic";
-
-const gridClass = "grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 lg:grid-cols-4";
 
 export default async function HomePage({
   searchParams,
@@ -29,12 +27,12 @@ export default async function HomePage({
     searchParams,
     getCurrentUser(),
   ]);
-  const filters = parseFeedFilters(params);
+  // `?page=` des anciens liens est ignoré : le fil se prolonge avec « Voir plus »
+  const filters = { ...parseFeedFilters(params), page: 1 };
   const {
     deals,
+    nextCursor,
     totalCount,
-    currentPage,
-    totalPages,
     topDeals,
     availableBrands,
     availableSizes,
@@ -44,19 +42,9 @@ export default async function HomePage({
   } = await getHomeFeedDeals(filters, currentUser?.id);
 
   const isAuthenticated = Boolean(currentUser);
-  const pageFilters = { ...filters, page: currentPage };
-  const callbackUrl = buildFeedHref(pageFilters, {});
+  const feedHref = buildFeedHref(filters);
   const countLabel = `${totalCount} offre${totalCount > 1 ? "s" : ""}`;
   const categoryLabel = filters.category ? getCategoryLabel(filters.category) : null;
-
-  const cardProps = (deal: (typeof deals)[number]) => ({
-    deal,
-    now,
-    isFavorited: favoriteIds.has(deal.id),
-    isAuthenticated,
-    initialUserVote: userVotes.get(deal.id) ?? null,
-    callbackUrl,
-  });
 
   return (
     <div className="space-y-5 sm:space-y-7">
@@ -97,7 +85,16 @@ export default async function HomePage({
           </h2>
           <div className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">
             {topDeals.map((deal) => (
-              <DealCard key={deal.id} headingLevel="h3" {...cardProps(deal)} />
+              <DealCard
+                key={deal.id}
+                headingLevel="h3"
+                deal={deal}
+                now={now}
+                isFavorited={favoriteIds.has(deal.id)}
+                isAuthenticated={isAuthenticated}
+                initialUserVote={userVotes.get(deal.id) ?? null}
+                callbackUrl={feedHref}
+              />
             ))}
           </div>
         </section>
@@ -120,25 +117,16 @@ export default async function HomePage({
               </Link>
             )}
           </div>
-        ) : filters.view === "list" ? (
-          <div className="flex flex-col gap-3">
-            {deals.map((deal) => (
-              <DealListRow key={deal.id} {...cardProps(deal)} />
-            ))}
-          </div>
         ) : (
-          <div className={gridClass}>
-            {deals.map((deal) => (
-              <DealCard key={deal.id} headingLevel="h3" {...cardProps(deal)} />
-            ))}
-          </div>
+          <FeedDealsList
+            key={feedHref}
+            initialPage={serializeFeedPage({ deals, nextCursor, favoriteIds, userVotes, now })}
+            totalCount={totalCount}
+            view={filters.view}
+            feedHref={feedHref}
+            isAuthenticated={isAuthenticated}
+          />
         )}
-
-        <FeedPagination
-          filters={pageFilters}
-          currentPage={currentPage}
-          totalPages={totalPages}
-        />
       </section>
     </div>
   );
