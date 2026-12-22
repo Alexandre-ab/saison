@@ -72,7 +72,7 @@ export function escapeHtml(value: string): string {
 }
 
 interface LinkEmailContent {
-  name: string;
+  name?: string;
   title: string;
   intro: string;
   action: string;
@@ -98,14 +98,15 @@ ${body}
 /** Message avec un seul bouton. */
 function renderLinkEmail({ name, title, intro, action, url, footer }: LinkEmailContent) {
   const safeUrl = escapeHtml(url);
+  const greeting = name ? `Bonjour ${name},` : "Bonjour,";
   const html = renderLayout(
     title,
-    `<p style="margin:0 0 24px">Bonjour ${escapeHtml(name)},<br>${escapeHtml(intro)}</p>
+    `<p style="margin:0 0 24px">${escapeHtml(greeting)}<br>${escapeHtml(intro)}</p>
 <p style="margin:0 0 24px"><a href="${safeUrl}" style="display:inline-block;padding:12px 24px;background:#1E1A16;color:#FFFDF9;border-radius:999px;text-decoration:none;font-weight:600">${escapeHtml(action)}</a></p>
 <p style="margin:0 0 16px;font-size:13px;color:#6F655A">Si le bouton ne fonctionne pas, copie ce lien dans ton navigateur :<br><a href="${safeUrl}" style="color:#6F655A;word-break:break-all">${safeUrl}</a></p>
 <p style="margin:0;font-size:13px;color:#6F655A">${escapeHtml(footer)}</p>`
   );
-  const text = `Bonjour ${name},\n\n${intro}\n\n${action} :\n${url}\n\n${footer}\n\nSaison`;
+  const text = `${greeting}\n\n${intro}\n\n${action} :\n${url}\n\n${footer}\n\nSaison`;
   return { html, text };
 }
 
@@ -157,6 +158,34 @@ export function sendPasswordResetEmail({
   });
 }
 
+/** Liste d'offres commune aux e-mails : HTML déjà échappé et blocs de texte. */
+function renderDealItems(deals: AlertDeal[], baseUrl: string): { html: string; text: string[] } {
+  const items = deals.map((deal) => {
+    const pricing = getDealPricing(deal);
+    const sizes = parseSizes(deal.sizes);
+    return {
+      name: `${deal.brand} — ${deal.title}`,
+      price: formatPriceEur(deal.promoPriceCents),
+      details: [
+        pricing.discountPercent > 0 &&
+          `−${pricing.discountPercent} % (${pricing.referenceLabel} : ${formatPriceEur(pricing.referencePriceCents)})`,
+        sizes.length > 0 && `Tailles : ${sizes.join(", ")}`,
+      ].filter((line): line is string => Boolean(line)),
+      url: `${baseUrl}/deals/${deal.id}`,
+    };
+  });
+  const html = items
+    .map(
+      (item) => `<div style="margin:0 0 16px;padding:16px 0 0;border-top:1px solid #E5DDD1">
+<p style="margin:0 0 4px;font-weight:600"><a href="${escapeHtml(item.url)}" style="color:#1E1A16">${escapeHtml(item.name)}</a></p>
+<p style="margin:0 0 4px;font-weight:700">${escapeHtml(item.price)}</p>
+<p style="margin:0;font-size:13px;color:#6F655A">${item.details.map(escapeHtml).join("<br>")}</p>
+</div>`
+    )
+    .join("\n");
+  return { html, text: items.map((item) => [item.name, item.price, ...item.details, item.url].join("\n")) };
+}
+
 /** Récapitulatif des offres correspondant aux alertes d'un membre. */
 export function sendAlertDigestEmail({
   to,
@@ -177,40 +206,75 @@ export function sendAlertDigestEmail({
   const footer = "Tu reçois ce message parce que tu as créé des alertes sur Saison, au plus une fois par heure.";
   const manageUrl = `${baseUrl}${ALERTS_PATH}`;
 
-  const items = deals.map((deal) => {
-    const pricing = getDealPricing(deal);
-    const sizes = parseSizes(deal.sizes);
-    return {
-      name: `${deal.brand} — ${deal.title}`,
-      price: formatPriceEur(deal.promoPriceCents),
-      details: [
-        pricing.discountPercent > 0 &&
-          `−${pricing.discountPercent} % (${pricing.referenceLabel} : ${formatPriceEur(pricing.referencePriceCents)})`,
-        sizes.length > 0 && `Tailles : ${sizes.join(", ")}`,
-      ].filter((line): line is string => Boolean(line)),
-      url: `${baseUrl}/deals/${deal.id}`,
-    };
-  });
+  const items = renderDealItems(deals, baseUrl);
 
   const html = renderLayout(
     title,
     `<p style="margin:0 0 24px">Bonjour ${escapeHtml(name)},<br>${escapeHtml(intro)}</p>
-${items
-  .map(
-    (item) => `<div style="margin:0 0 16px;padding:16px 0 0;border-top:1px solid #E5DDD1">
-<p style="margin:0 0 4px;font-weight:600"><a href="${escapeHtml(item.url)}" style="color:#1E1A16">${escapeHtml(item.name)}</a></p>
-<p style="margin:0 0 4px;font-weight:700">${escapeHtml(item.price)}</p>
-<p style="margin:0;font-size:13px;color:#6F655A">${item.details.map(escapeHtml).join("<br>")}</p>
-</div>`
-  )
-  .join("\n")}
+${items.html}
 <p style="margin:24px 0 0;font-size:13px;color:#6F655A">${escapeHtml(footer)}<br><a href="${escapeHtml(manageUrl)}" style="color:#6F655A">Gérer mes alertes</a></p>`
   );
   const text = [
     `Bonjour ${name},`,
     intro,
-    ...items.map((item) => [item.name, item.price, ...item.details, item.url].join("\n")),
+    ...items.text,
     `${footer}\nGérer mes alertes : ${manageUrl}`,
+    "Saison",
+  ].join("\n\n");
+
+  return sendTransactionalEmail({ to, subject: `${title} — Saison`, html, text });
+}
+
+export function sendNewsletterConfirmEmail({
+  to,
+  confirmUrl,
+}: {
+  to: string;
+  confirmUrl: string;
+}): Promise<EmailResult> {
+  return sendTransactionalEmail({
+    to,
+    subject: "Confirme ton inscription à la newsletter — Saison",
+    ...renderLinkEmail({
+      title: "Confirme ton inscription",
+      intro: "Cette adresse vient d'être inscrite à la newsletter Saison : les 10 meilleures offres, une fois par jour.",
+      action: "Confirmer mon inscription",
+      url: confirmUrl,
+      footer:
+        "Ce lien est valable 24 heures et ne sert qu'une fois. Si tu n'as rien demandé, ignore ce message : tu ne recevras pas la newsletter.",
+    }),
+  });
+}
+
+/** Sélection quotidienne, avec le lien de désinscription propre à l'abonné. */
+export function sendNewsletterDailyEmail({
+  to,
+  deals,
+  baseUrl,
+  unsubscribeUrl,
+}: {
+  to: string;
+  deals: AlertDeal[];
+  baseUrl: string;
+  unsubscribeUrl: string;
+}): Promise<EmailResult> {
+  const title =
+    deals.length > 1 ? `Les ${deals.length} meilleures offres du jour` : "La meilleure offre du jour";
+  const intro = "Voici les bons plans mode préférés de la communauté en ce moment.";
+  const footer = "Tu reçois ce message parce que tu as confirmé ton inscription à la newsletter Saison.";
+  const items = renderDealItems(deals, baseUrl);
+
+  const html = renderLayout(
+    title,
+    `<p style="margin:0 0 24px">Bonjour,<br>${escapeHtml(intro)}</p>
+${items.html}
+<p style="margin:24px 0 0;font-size:13px;color:#6F655A">${escapeHtml(footer)}<br><a href="${escapeHtml(unsubscribeUrl)}" style="color:#6F655A">Me désinscrire</a></p>`
+  );
+  const text = [
+    "Bonjour,",
+    intro,
+    ...items.text,
+    `${footer}\nMe désinscrire : ${unsubscribeUrl}`,
     "Saison",
   ].join("\n\n");
 

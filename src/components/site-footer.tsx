@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { NewsletterForm } from "@/components/newsletter-form";
 
 const FOOTER_LINKS = [
   { href: "/transparence", label: "Transparence" },
@@ -10,6 +11,9 @@ const FOOTER_LINKS = [
 export function SiteFooter() {
   return (
     <footer className="mt-16 border-t border-border/70">
+      <div className="mx-auto max-w-7xl px-4 pt-7 sm:px-6 lg:px-8">
+        <NewsletterForm />
+      </div>
       <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-4 py-7 text-xs text-muted sm:flex-row sm:px-6 lg:px-8">
         <div className="flex flex-col items-center gap-1 sm:items-start">
           <p className="font-semibold text-foreground">Saison</p>

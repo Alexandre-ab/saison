@@ -80,6 +80,7 @@ model Deal {
   status              String    @default("published")
   source              String    @default("community")
   externalId          String?   @unique
+  telegramPostedAt    DateTime?
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 
@@ -190,6 +191,22 @@ model PricePoint {
   recordedAt DateTime @default(now())
 
   @@index([productKey, recordedAt])
+}
+
+/// Abonné à la newsletter. Seules des empreintes de jetons sont enregistrées (`src/lib/newsletter.ts`).
+model NewsletterSubscriber {
+  id                   String    @id @default(cuid())
+  email                String    @unique
+  status               String    @default("pending")
+  confirmTokenHash     String?   @unique
+  confirmExpiresAt     DateTime?
+  unsubscribeTokenHash String    @unique
+  confirmedAt          DateTime?
+  lastSentAt           DateTime?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  @@index([status])
 }
 
 model FeedSource {

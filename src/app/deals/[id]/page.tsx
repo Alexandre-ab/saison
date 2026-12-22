@@ -18,6 +18,7 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { getAdminUser } from "@/lib/admin";
 import { getCurrentUser } from "@/lib/auth-helpers";
+import { slugifyBrand } from "@/lib/brands";
 import {
   formatPriceEur,
   formatShortDate,
@@ -106,6 +107,7 @@ export default async function DealDetailPage({ params }: DealPageProps) {
   const safeShopUrl = getSafeExternalUrl(deal.shopUrl);
   const isOwner = currentUser?.id === deal.author.id;
   const isPublished = deal.status === "published";
+  const brandSlug = slugifyBrand(deal.brand);
   const jsonLd = isPublished ? buildDealJsonLd(deal, await getSiteBaseUrl(), now) : null;
   // Hors publication, /go/[id] renvoie 404 : l'admin vérifie directement chez le marchand
   const ctaHref = (src: string) => (isPublished ? `/go/${deal.id}?src=${src}` : safeShopUrl ?? "#");
@@ -190,7 +192,17 @@ export default async function DealDetailPage({ params }: DealPageProps) {
 
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2 text-xs font-medium uppercase tracking-wider text-muted">
-                <span className="truncate">{deal.brand}</span>
+                {/* Une marque sans offre publiée n'a pas de page */}
+                {isPublished && brandSlug ? (
+                  <Link
+                    href={`/marque/${brandSlug}`}
+                    className="inline-flex min-h-11 min-w-0 items-center rounded-full pr-2 underline decoration-border underline-offset-4 transition-colors duration-150 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/60 sm:min-h-8"
+                  >
+                    <span className="truncate">{deal.brand}</span>
+                  </Link>
+                ) : (
+                  <span className="truncate">{deal.brand}</span>
+                )}
                 <div className="flex shrink-0 items-center gap-1.5">
                   <Link
                     href={`/?category=${deal.category}`}

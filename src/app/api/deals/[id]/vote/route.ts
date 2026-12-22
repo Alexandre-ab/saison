@@ -1,8 +1,9 @@
 import { Prisma } from "@prisma/client";
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth-helpers";
 import { getPrisma } from "@/lib/prisma";
 import { enforceRateLimit, getClientRateLimitKey } from "@/lib/rate-limit";
+import { maybePostDealToTelegram } from "@/lib/telegram";
 import { applyVote } from "@/lib/vote-db";
 import { voteSchema } from "@/lib/vote-schemas";
 
@@ -59,9 +60,14 @@ export async function POST(
       );
     }
 
-    return NextResponse.json(
-      await applyVote(prisma, { deal, userId: user.id, existing, clicked: parsed.data.value })
-    );
+    const { delta, ...result } = await applyVote(prisma, {
+      deal,
+      userId: user.id,
+      existing,
+      clicked: parsed.data.value,
+    });
+    if (delta > 0) after(() => maybePostDealToTelegram(dealId));
+    return NextResponse.json(result);
   } catch (err) {
     if (
       err instanceof Prisma.PrismaClientKnownRequestError &&

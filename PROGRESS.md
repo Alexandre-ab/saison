@@ -133,6 +133,13 @@
   - **Relevés** : `POST /api/admin/ingest` en enregistre un par produit valide du lot, doublons et petites remises compris ; `POST /api/deals` enregistre le premier. Une erreur de relevé n'empêche ni l'import ni la publication.
   - **Fiche** : section « Prix sur 30 jours » (`PriceHistoryCard`) avec courbe SVG dès 2 relevés, plus bas, plus haut et nombre de relevés ; badge « Vrai prix » près du prix si l'offre n'est pas expirée.
   - Tests : `price-history.test.ts` (dont une base SQLite temporaire). Vérifié avec `next start` sur une copie de la D1 locale (3 imports de 100 produits, une publication, les 3 badges) et dans Chrome en thème clair, à 1280 et 500 px. **Mode sombre non vérifié à l'écran, pas encore vérifié sur la prod.**
+- **ROADMAP V2 — Étape 10 : acquisition (Telegram, newsletter, pages marque)** :
+  - **Schéma** : `Deal.telegramPostedAt` et modèle `NewsletterSubscriber` (migration `migrations/0012_acquisition.sql`, appliquée en **local** uniquement). Source de clic `social` ajoutée.
+  - **Telegram** (`src/lib/telegram.ts`) : après un vote qui réchauffe l'offre, publication sur le canal si elle atteint `TELEGRAM_TEMP_THRESHOLD` (25 par défaut). Une seule fois par offre, sans chiffre de température, lien signalé comme affilié. Sans jeton ou sans canal, rien n'est envoyé.
+  - **Newsletter** (`src/lib/newsletter.ts`) : formulaire en pied de page, lien de confirmation valable 24 h, désinscription par lien signé (HMAC avec `AUTH_SECRET`), sans jeton en clair en base. Les pages `/newsletter/confirm` et `/newsletter/unsubscribe` demandent un clic.
+  - **Envoi** : `POST /api/admin/send-newsletter` (Bearer `INGEST_SECRET` ou admin) envoie les 10 meilleures offres actives, au plus une fois toutes les 20 h par abonné, par lots de 20. `.github/workflows/daily-newsletter.yml` l'appelle chaque jour à 7 h UTC, jusqu'à ce que plus aucun e-mail ne parte.
+  - **Pages marque** : `/marque/[slug]` (`src/lib/brands.ts`), avec métadonnées propres, « Voir plus » et entrée dans le sitemap ; le nom de la marque est un lien sur la fiche. `/confidentialite` mentionne la newsletter.
+  - Tests : `telegram.test.ts`, `newsletter.test.ts` (base SQLite temporaire), `brands.test.ts`, compléments pour `email`, `seo`, `vote-db` et `affiliate`. Parcours HTTP vérifié avec `next start` sur une copie de la D1 locale (Resend et Telegram simulés) ; rendu vérifié dans Chrome à 375 px (clair et sombre) et 1280 px (clair). **Aucun e-mail ni message Telegram réel envoyé, GitHub Action jamais exécutée sur GitHub, pas encore vérifié sur la prod.**
 
 ## Reste à faire (post-V1 / évolutions possibles)
 - Définir `ADMIN_EMAILS` en secret/variable sur Cloudflare Workers pour accéder à `/admin` en prod.
@@ -145,10 +152,13 @@
 - Appliquer `migrations/0009_auth_tokens.sql` sur D1 distant **avant** de déployer l'étape 7 (sinon l'inscription, `/profile` et le mot de passe oublié échouent).
 - Appliquer `migrations/0010_alerts.sql` sur D1 distant **avant** de déployer l'étape 8 (sinon `/profile/alertes` échoue et aucune alerte ne part).
 - Appliquer `migrations/0011_price_points.sql` sur D1 distant **avant** de déployer l'étape 9 (sinon toutes les fiches échouent et aucun prix n'est relevé).
+- Appliquer `migrations/0012_acquisition.sql` sur D1 distant **avant** de déployer l'étape 10 (sinon la newsletter échoue, ainsi que toute requête qui lit une offre entière).
+- **Activer Telegram** : créer un bot avec @BotFather, l'ajouter comme administrateur du canal, puis définir `TELEGRAM_BOT_TOKEN` et `TELEGRAM_CHAT_ID` sur le Worker.
+- **Activer la newsletter** : domaine Resend vérifié (ligne suivante) et secrets GitHub `SAISON_URL` et `INGEST_SECRET`, communs à la synchro des flux.
 - **Activer l'envoi d'e-mails** : vérifier un domaine dont on est propriétaire sur Resend, puis définir `RESEND_API_KEY` et `EMAIL_FROM` sur le Worker. L'expéditeur par défaut `onboarding@resend.dev` n'écrit qu'à l'adresse du compte Resend, donc pas aux membres. Vérifier aussi `AUTH_URL` : les liens des e-mails en dépendent.
 - **Avant déploiement public : remplir `src/lib/legal-info.ts`** (nom, statut, SIRET, adresse, e-mail, directeur de la publication), à faire par le propriétaire. Tant que c'est vide, `/mentions-legales` affiche « À compléter dans src/lib/legal-info.ts ».
 - Mentions légales : la LCEN demande aussi le **téléphone** de l'éditeur et celui de l'hébergeur ; aucun champ n'existe encore. À confirmer sur Légifrance.
-- Créer un widget Turnstile, puis définir **les deux clés ensemble** : `NEXT_PUBLIC_TURNSTILE_SITE_KEY` au moment du build et le secret `TURNSTILE_SECRET_KEY` sur le Worker. Avec le secret seul, toute inscription, toute publication et toute demande de nouveau mot de passe seraient refusées.
+- Créer un widget Turnstile, puis définir **les deux clés ensemble** : `NEXT_PUBLIC_TURNSTILE_SITE_KEY` au moment du build et le secret `TURNSTILE_SECRET_KEY` sur le Worker. Avec le secret seul, toute inscription (compte ou newsletter), toute publication et toute demande de nouveau mot de passe seraient refusées.
 - Après ces migrations, secrets et déploiement : lancer `SAISON_URL=https://saison.saison-fr.workers.dev INGEST_SECRET=… npm run check:prod` **sans `dealId`** (le secret local du `.env` est utilisé si `INGEST_SECRET` n'est pas fourni).
 - **CPU de `scryptSync` à vérifier en prod** : le plan gratuit Workers limite chaque requête à 10 ms de CPU et un hachage en consomme environ 17 ms sur le Mac de dev. Lancer `npx wrangler tail saison`, faire une inscription puis une connexion, et chercher `exceededCpu` (erreur 1102) ; comparer avec le temps CPU affiché dans les métriques du Worker. En cas de dépassement : plan payant ou autre méthode de hachage.
 - Après déploiement : vérifier que `/robots.txt` et `/sitemap.xml` affichent la bonne adresse, puis déclarer le sitemap dans Google Search Console.
@@ -171,6 +181,11 @@
 - **240 relevés lus au plus par fiche**, les plus récents d'abord : une synchro toutes les 6 h en produit 120 en 30 jours. Une limite de 90 aurait ignoré une partie de la période, donc peut-être le prix le plus bas.
 
 ## Problèmes connus
+- Telegram : si la réponse dépasse 8 s alors que le message est bien parti, l'envoi compte comme raté et l'offre peut être publiée une seconde fois au vote suivant.
+- Newsletter : une adresse jamais confirmée reste en base, sans nettoyage automatique. Une même adresse peut recevoir jusqu'à 10 liens de confirmation par minute (limite `RL_AUTH`).
+- Newsletter : changer `AUTH_SECRET` rend invalides les liens de désinscription déjà envoyés. `unsubscribeTokenHash` est enregistré mais pas encore lu : c'est la signature qui est vérifiée.
+- Newsletter : pas d'en-tête `List-Unsubscribe` (bouton de désinscription affiché par Gmail) ; à ajouter avant un envoi à grande échelle.
+- Deux orthographes d'une marque (« NIKE » et « Nike ») partagent la même page, qui n'affiche que les offres de la première. Au-delà de 500 marques, les suivantes n'ont pas de page.
 - « Vrai prix » compte des relevés, pas des jours : deux imports à quelques minutes d'intervalle, ou deux publications du même lien par des membres, suffisent. Correctif possible : exiger des relevés sur au moins 2 jours différents et ne pas compter les prix déclarés par les membres.
 - Le prix d'une offre n'est pas mis à jour quand le flux change : si le prix remonte chez le marchand, l'ancien prix reste affiché, avec « Vrai prix ».
 - Le « prix le plus bas sur 30 jours » saisi par l'auteur n'entre pas dans le calcul du badge.

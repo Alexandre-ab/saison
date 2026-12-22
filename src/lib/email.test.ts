@@ -5,6 +5,8 @@ vi.mock("@/lib/cloudflare", () => ({ getCloudflareEnv: mocks.getCloudflareEnv })
 
 import {
   sendAlertDigestEmail,
+  sendNewsletterConfirmEmail,
+  sendNewsletterDailyEmail,
   sendPasswordResetEmail,
   sendTransactionalEmail,
   sendVerificationEmail,
@@ -154,5 +156,54 @@ describe("modèles d'e-mails", () => {
     fetchMock.mockClear();
     await send([deal]);
     expect(sentBody().subject).toBe("Une nouvelle offre pour tes alertes — Saison");
+  });
+
+  it("newsletter : confirmation valable 24 h, sans pseudo", async () => {
+    const confirmUrl = "https://saison.example/newsletter/confirm?token=abc";
+    expect(await sendNewsletterConfirmEmail({ to: EMAIL.to, confirmUrl })).toEqual({ ok: true });
+    const { to, subject, html, text } = sentBody();
+    expect(to).toEqual([EMAIL.to]);
+    expect(subject).toBe("Confirme ton inscription à la newsletter — Saison");
+    expect(html).toContain(`href="${confirmUrl}"`);
+    for (const content of [html, text]) {
+      expect(content).toContain("Bonjour,");
+      expect(content).toContain("24 heures");
+      expect(content).not.toContain("undefined");
+    }
+    expect(text).toContain(confirmUrl);
+  });
+
+  it("newsletter : offres du jour, HTML échappé et lien de désinscription", async () => {
+    const deal = {
+      id: "d1",
+      title: "990v6 <script>",
+      brand: "New Balance",
+      category: "sneakers",
+      sizes: '["42"]',
+      originalPriceCents: 20000,
+      promoPriceCents: 12000,
+      lowestPrice30dCents: null,
+      expiresAt: null,
+      status: "published",
+    };
+    const unsubscribeUrl = "https://saison.example/newsletter/unsubscribe?token=unsub%3Aa%3Ab";
+    const send = (deals: (typeof deal)[]) =>
+      sendNewsletterDailyEmail({ to: EMAIL.to, deals, baseUrl: "https://saison.example", unsubscribeUrl });
+    expect(await send([deal, { ...deal, id: "d2" }])).toEqual({ ok: true });
+
+    const { subject, html, text } = sentBody();
+    expect(subject).toBe("Les 2 meilleures offres du jour — Saison");
+    expect(html).not.toContain("<script");
+    expect(html).toContain(`<a href="${unsubscribeUrl}" style="color:#6F655A">Me désinscrire</a>`);
+    expect(text).toContain(`Me désinscrire : ${unsubscribeUrl}`);
+    for (const content of [html, text]) {
+      expect(content).toContain("https://saison.example/deals/d1");
+      expect(content).toContain("https://saison.example/deals/d2");
+      expect(content).toMatch(/−40 %/);
+    }
+
+    fetchMock.mockClear();
+    await send([deal]);
+    expect(sentBody().subject).toBe("La meilleure offre du jour — Saison");
   });
 });

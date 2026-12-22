@@ -19,7 +19,7 @@ interface ApplyVoteInput {
 export async function applyVote(
   prisma: Pick<PrismaClient, "$transaction" | "deal" | "vote">,
   { deal, userId, existing, clicked }: ApplyVoteInput
-): Promise<{ temperature: number; userVote: VoteValue | null }> {
+): Promise<{ temperature: number; userVote: VoteValue | null; delta: number }> {
   const current = existing?.value === 1 || existing?.value === -1 ? existing.value : null;
   const { nextValue, delta } = computeNextVote(current, clicked);
 
@@ -43,5 +43,5 @@ export async function applyVote(
   };
 
   const [, { temperature }] = await prisma.$transaction([writeVote(), updateDeal]);
-  return { temperature, userVote: nextValue };
+  return { temperature, userVote: nextValue, delta };
 }

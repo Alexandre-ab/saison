@@ -47,10 +47,10 @@ describe("applyVote sur une vraie base SQLite", () => {
   }
 
   it("crée, inverse puis supprime le vote en suivant la température et le score", async () => {
-    expect(await vote(1, null)).toEqual({ temperature: 6, userVote: 1 });
-    expect(await vote(-1, await readVote())).toEqual({ temperature: 4, userVote: -1 });
+    expect(await vote(1, null)).toEqual({ temperature: 6, userVote: 1, delta: 1 });
+    expect(await vote(-1, await readVote())).toEqual({ temperature: 4, userVote: -1, delta: -2 });
     expect((await readVote())?.value).toBe(-1);
-    expect(await vote(-1, await readVote())).toEqual({ temperature: 5, userVote: null });
+    expect(await vote(-1, await readVote())).toEqual({ temperature: 5, userVote: null, delta: 1 });
     expect(await readVote()).toBeNull();
 
     const deal = await readDeal();

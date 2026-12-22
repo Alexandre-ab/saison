@@ -171,6 +171,7 @@ export const CLICK_SOURCES = [
   "mobile-cta",
   "feed-grid",
   "feed-list",
+  "social",
 ] as const;
 
 export type ClickSource = (typeof CLICK_SOURCES)[number];

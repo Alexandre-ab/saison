@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ getCloudflareEnv: vi.fn(), findMany: vi.fn() }));
+const mocks = vi.hoisted(() => ({ getCloudflareEnv: vi.fn(), findMany: vi.fn(), groupBy: vi.fn() }));
 vi.mock("@/lib/cloudflare", () => ({ getCloudflareEnv: mocks.getCloudflareEnv }));
 vi.mock("@/lib/prisma", () => ({
-  getPrisma: async () => ({ deal: { findMany: mocks.findMany } }),
+  getPrisma: async () => ({ deal: { findMany: mocks.findMany, groupBy: mocks.groupBy } }),
 }));
 
 import robots from "@/app/robots";
@@ -205,22 +205,27 @@ describe("robots", () => {
 });
 
 describe("sitemap", () => {
-  it("liste les pages publiques puis les offres", async () => {
+  it("liste les pages publiques, les marques sans doublon puis les offres", async () => {
     vi.stubEnv("AUTH_URL", BASE);
     mocks.findMany.mockResolvedValue([{ id: "deal1", updatedAt: NOW }]);
+    mocks.groupBy.mockResolvedValue(["NIKE", "New Balance", "Nike", "無印良品"].map((brand) => ({ brand })));
     expect(await sitemap()).toEqual([
       { url: `${BASE}/`, priority: 1 },
       { url: `${BASE}/transparence` },
       { url: `${BASE}/mentions-legales` },
       { url: `${BASE}/confidentialite` },
       { url: `${BASE}/cgu` },
+      { url: `${BASE}/marque/nike` },
+      { url: `${BASE}/marque/new-balance` },
       { url: `${BASE}/deals/deal1`, lastModified: NOW },
     ]);
   });
 
   it("ne demande que les offres publiées, non expirées depuis plus de 30 jours", async () => {
     vi.useFakeTimers({ now: NOW });
+    mocks.groupBy.mockResolvedValue([]);
     await sitemap();
+    expect(mocks.groupBy).toHaveBeenCalledWith(expect.objectContaining({ where: { status: "published" } }));
     expect(mocks.findMany).toHaveBeenCalledWith({
       where: {
         status: "published",

@@ -105,7 +105,7 @@ describe("isLikelyBot", () => {
 });
 
 describe("parseClickSource", () => {
-  it.each(["detail", "mobile-cta", "feed-grid", "feed-list"] as const)(
+  it.each(["detail", "mobile-cta", "feed-grid", "feed-list", "social"] as const)(
     "accepte la source valide %s",
     (source) => {
       expect(parseClickSource(source)).toBe(source);

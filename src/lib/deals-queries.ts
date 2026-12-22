@@ -134,6 +134,36 @@ export async function getHomeFeedDeals(
   };
 }
 
+/** Marques ayant au moins une offre publiée, pour `/marque/[slug]` et le sitemap. */
+export async function getPublishedBrands(): Promise<string[]> {
+  const prisma = await getPrisma();
+  const rows = await prisma.deal.groupBy({
+    by: ["brand"],
+    where: { status: "published" },
+    orderBy: { brand: "asc" },
+    take: 500,
+  });
+  return rows.map((row) => row.brand);
+}
+
+/** Première page des offres d'une marque, toutes tailles confondues. */
+export async function getBrandFeedDeals(brand: string, currentUserId?: string) {
+  const now = new Date();
+  const prisma = await getPrisma();
+  const filters: FeedFilters = { sort: "hot", view: "grid", page: 1, brand };
+  const [page, totalCount] = await Promise.all([
+    queryFeedDealsPage(prisma, filters, { now }),
+    prisma.deal.count({ where: buildDealBaseWhere(filters) }),
+  ]);
+
+  const dealIds = page.deals.map((deal) => deal.id);
+  const [favoriteIds, userVotes] = await Promise.all([
+    getUserFavoriteIds(currentUserId, dealIds),
+    getUserVotesMap(currentUserId, dealIds),
+  ]);
+  return { ...page, totalCount, favoriteIds, userVotes, now };
+}
+
 /** Champs nécessaires aux métadonnées SEO, sans les commentaires ni les offres similaires. */
 export async function getDealForMetadata(id: string) {
   const prisma = await getPrisma();

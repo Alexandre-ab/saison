@@ -42,8 +42,15 @@ export default function ConfidentialitePage() {
             <strong>E-mails de service</strong> : pour confirmer votre adresse,
             changer votre mot de passe ou vous envoyer les alertes que vous avez
             créées, votre pseudo et votre adresse e-mail sont
-            transmis à notre prestataire d&apos;envoi, Resend. Aucun e-mail
-            publicitaire n&apos;est envoyé.
+            transmis à notre prestataire d&apos;envoi, Resend.
+          </li>
+          <li>
+            <strong>Newsletter</strong> (avec ou sans compte) : votre adresse
+            e-mail, l&apos;état de votre inscription et la date du dernier envoi.
+            La newsletter n&apos;est envoyée, via Resend, qu&apos;après
+            confirmation de votre adresse par e-mail. Chaque envoi contient un
+            lien de désinscription ; votre adresse est ensuite conservée comme
+            désinscrite, et effacée sur simple demande.
           </li>
         </ul>
       </section>
@@ -62,7 +69,9 @@ export default function ConfidentialitePage() {
         {isTurnstileEnabled && (
           <p className="mt-3">
             <strong>Vérification anti-robot</strong> : l&apos;inscription, la
-            demande de nouveau mot de passe et la publication d&apos;une offre chargent Cloudflare Turnstile. Cloudflare
+            demande de nouveau mot de passe, la publication d&apos;une offre et le
+            formulaire de newsletter (dès que vous l&apos;utilisez) chargent
+            Cloudflare Turnstile. Cloudflare
             reçoit alors votre adresse IP et des données techniques de votre
             navigateur, uniquement pour bloquer les robots (
             <a
