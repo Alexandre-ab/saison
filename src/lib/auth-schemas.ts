@@ -14,7 +14,15 @@ export const registerSchema = loginSchema.extend({
     .trim()
     .min(2, "Le pseudo doit contenir au moins 2 caractères.")
     .max(40, "Le pseudo ne doit pas dépasser 40 caractères."),
+  turnstileToken: z.string().optional(),
 });
+
+/** Même réponse que l'e-mail soit libre ou déjà pris : ne révèle pas l'existence d'un compte. */
+export const REGISTER_NEUTRAL_MESSAGE =
+  "Si cette adresse est disponible, ton compte a été créé. Tu peux maintenant te connecter.";
+
+/** Code d'erreur Auth.js renvoyé au formulaire quand la connexion est limitée. */
+export const RATE_LIMITED_CODE = "rate_limited";
 
 export function getSafeCallbackUrl(value: string | undefined): string {
   if (!value || !value.startsWith("/") || value.startsWith("//") || value.includes("\\")) {

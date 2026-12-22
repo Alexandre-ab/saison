@@ -8,6 +8,7 @@ import { DealCard } from "@/components/deal-card";
 import { DeleteDealButton } from "@/components/delete-deal-button";
 import { ExpirationBadge } from "@/components/expiration-badge";
 import { FavoriteButton } from "@/components/favorite-button";
+import { ReportDealButton } from "@/components/report-deal-button";
 import { TemperatureOrb } from "@/components/temperature-orb";
 import { VoteControls } from "@/components/vote-controls";
 import { Badge } from "@/components/ui/badge";
@@ -246,6 +247,10 @@ export default async function DealDetailPage({
 
                 <ExpirationBadge expiration={expiration} />
               </div>
+
+              {isPublished && !isOwner && (
+                <ReportDealButton dealId={deal.id} isAuthenticated={Boolean(currentUser)} />
+              )}
             </div>
           </div>
         </div>

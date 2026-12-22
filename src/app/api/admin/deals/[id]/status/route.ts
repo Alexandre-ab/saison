@@ -17,10 +17,11 @@ export async function PATCH(
 
   const { id } = await context.params;
   const prisma = await getPrisma();
-  const { count } = await prisma.deal.updateMany({
-    where: { id },
-    data: { status: parsed.data.status },
-  });
+  // La décision de l'admin clôt les signalements : sans cela, le prochain masquerait à nouveau l'offre
+  const [{ count }] = await prisma.$transaction([
+    prisma.deal.updateMany({ where: { id }, data: { status: parsed.data.status } }),
+    prisma.report.deleteMany({ where: { dealId: id } }),
+  ]);
 
   if (count === 0) {
     return NextResponse.json({ error: "Bon plan introuvable." }, { status: 404 });

@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ImagePlus, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { isTurnstileEnabled, TurnstileWidget } from "@/components/turnstile-widget";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   CATEGORIES,
@@ -12,7 +14,7 @@ import {
   calculateDiscountPercent,
   type CategoryValue,
 } from "@/lib/deals";
-import { cn } from "@/lib/utils";
+import { cn, focusOnMount } from "@/lib/utils";
 
 export function NewDealForm() {
   const router = useRouter();
@@ -30,6 +32,9 @@ export function NewDealForm() {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const [turnstileKey, setTurnstileKey] = useState(0);
+  const [awaitingReview, setAwaitingReview] = useState(false);
 
   const availableSizes = SIZES_BY_CATEGORY[category];
 
@@ -95,6 +100,11 @@ export function NewDealForm() {
       return;
     }
 
+    if (isTurnstileEnabled && !turnstileToken) {
+      setError("Termine la vérification anti-robot avant de publier.");
+      return;
+    }
+
     setSubmitting(true);
     try {
       const formData = new FormData();
@@ -111,12 +121,21 @@ export function NewDealForm() {
       if (promoCode.trim()) formData.set("promoCode", promoCode.trim());
       if (expiresAt) formData.set("expiresAt", expiresAt);
       formData.set("image", imageFile);
+      if (turnstileToken) formData.set("turnstileToken", turnstileToken);
 
       const res = await fetch("/api/deals", { method: "POST", body: formData });
-      const data = (await res.json()) as { id?: string; error?: string };
+      const data = (await res.json()) as { id?: string; status?: string; error?: string };
 
       if (!res.ok || !data.id) {
         setError(data.error ?? "Impossible de publier ce bon plan.");
+        setTurnstileToken(null);
+        setTurnstileKey((key) => key + 1);
+        return;
+      }
+
+      // La fiche d'une offre en attente renvoie 404 à son auteur : on confirme ici
+      if (data.status === "pending") {
+        setAwaitingReview(true);
         return;
       }
 
@@ -127,6 +146,27 @@ export function NewDealForm() {
     } finally {
       setSubmitting(false);
     }
+  }
+
+  if (awaitingReview) {
+    return (
+      <div className="space-y-5 rounded-3xl border border-border bg-surface p-6 text-center sm:p-10">
+        <div ref={focusOnMount} tabIndex={-1} className="space-y-2 focus:outline-none">
+          <h2 className="text-lg font-bold tracking-tight">Offre envoyée !</h2>
+          <p className="text-sm text-muted">
+            Elle sera visible dès validation par un modérateur.
+          </p>
+        </div>
+        <div className="flex flex-col justify-center gap-2 sm:flex-row">
+          <Link href="/" className={buttonVariants()}>
+            Voir les bons plans
+          </Link>
+          <Link href="/profile" className={buttonVariants({ variant: "outline" })}>
+            Mon profil
+          </Link>
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -386,6 +426,8 @@ export function NewDealForm() {
             />
           </div>
         </div>
+
+        <TurnstileWidget key={turnstileKey} onToken={setTurnstileToken} />
 
         {error && (
           <p

@@ -1,10 +1,14 @@
 import { NextResponse } from "next/server";
+import { isAdminUser } from "@/lib/admin";
 import { getCurrentUser } from "@/lib/auth-helpers";
 import { createDealSchema } from "@/lib/deal-schemas";
 import { getUserFavoriteIds, getUserVotesMap } from "@/lib/deals-queries";
 import { FEED_PAGE_SIZE, parseFeedFilters } from "@/lib/feed-filters";
 import { parseFeedCursor, queryFeedDealsPage, serializeFeedPage } from "@/lib/feed-sql";
+import { getInitialDealStatus } from "@/lib/moderation";
 import { getPrisma } from "@/lib/prisma";
+import { enforceRateLimit, getClientIp, getClientRateLimitKey } from "@/lib/rate-limit";
+import { TURNSTILE_ERROR, verifyTurnstileToken } from "@/lib/turnstile";
 import {
   MAX_IMAGE_BYTES,
   removeUploadedImage,
@@ -64,6 +68,9 @@ export async function POST(request: Request) {
     );
   }
 
+  const limited = await enforceRateLimit("RL_WRITE", getClientRateLimitKey(request, "deal", user.id));
+  if (limited) return limited;
+
   const contentLength = Number(request.headers.get("content-length"));
   if (Number.isFinite(contentLength) && contentLength > MAX_REQUEST_BYTES) {
     return NextResponse.json(
@@ -117,6 +124,14 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: imageCheck.error }, { status: 400 });
   }
 
+  const turnstile = await verifyTurnstileToken(
+    readStringField(formData, "turnstileToken"),
+    getClientIp(request)
+  );
+  if (!turnstile.ok) {
+    return NextResponse.json({ error: TURNSTILE_ERROR }, { status: 400 });
+  }
+
   let savedImage: { filename: string; publicUrl: string };
   try {
     savedImage = await saveUploadedImage(imageCheck.buffer, imageCheck.ext);
@@ -134,6 +149,11 @@ export async function POST(request: Request) {
 
   try {
     const prisma = await getPrisma();
+    const [publishedCount, isAdmin] = await Promise.all([
+      prisma.deal.count({ where: { authorId: user.id, status: "published" } }),
+      isAdminUser(user),
+    ]);
+    const status = getInitialDealStatus(publishedCount, isAdmin);
     const deal = await prisma.deal.create({
       data: {
         title: parsed.data.title,
@@ -148,11 +168,12 @@ export async function POST(request: Request) {
         imageUrl: savedImage.publicUrl,
         expiresAt: parsed.data.expiresAt,
         authorId: user.id,
+        status,
       },
       select: { id: true },
     });
 
-    return NextResponse.json({ id: deal.id }, { status: 201 });
+    return NextResponse.json({ id: deal.id, status }, { status: 201 });
   } catch {
     await removeUploadedImage(savedImage.filename);
     return NextResponse.json(

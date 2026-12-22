@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth-helpers";
 import { commentSchema } from "@/lib/comment-schemas";
 import { getPrisma } from "@/lib/prisma";
+import { enforceRateLimit, getClientRateLimitKey } from "@/lib/rate-limit";
 
 export async function POST(
   request: Request,
@@ -14,6 +15,9 @@ export async function POST(
       { status: 401 }
     );
   }
+
+  const limited = await enforceRateLimit("RL_WRITE", getClientRateLimitKey(request, "comment", user.id));
+  if (limited) return limited;
 
   let body: unknown;
   try {

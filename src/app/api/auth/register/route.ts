@@ -1,48 +1,41 @@
+import { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
-import { registerSchema } from "@/lib/auth-schemas";
+import { invalidResponse, readJson } from "@/lib/admin-api";
+import { REGISTER_NEUTRAL_MESSAGE, registerSchema } from "@/lib/auth-schemas";
 import { hashPassword } from "@/lib/password";
 import { getPrisma } from "@/lib/prisma";
+import { enforceRateLimit, getClientIp, getClientRateLimitKey } from "@/lib/rate-limit";
+import { TURNSTILE_ERROR, verifyTurnstileToken } from "@/lib/turnstile";
 
 export async function POST(request: Request) {
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json(
-      { error: "Requête JSON invalide." },
-      { status: 400 }
-    );
+  const limited = await enforceRateLimit("RL_AUTH", getClientRateLimitKey(request, "register"));
+  if (limited) return limited;
+
+  const parsed = registerSchema.safeParse(await readJson(request));
+  if (!parsed.success) return invalidResponse(parsed.error.issues);
+
+  const { name, email, password, turnstileToken } = parsed.data;
+  const turnstile = await verifyTurnstileToken(turnstileToken, getClientIp(request));
+  if (!turnstile.ok) {
+    return NextResponse.json({ error: TURNSTILE_ERROR }, { status: 400 });
   }
 
-  const parsed = registerSchema.safeParse(body);
-  if (!parsed.success) {
-    const firstError = parsed.error.issues[0]?.message ?? "Données invalides.";
-    return NextResponse.json({ error: firstError }, { status: 400 });
-  }
-
-  const { name, email, password } = parsed.data;
+  // E-mail déjà pris : même hachage, même requête et même réponse que pour une création,
+  // pour que ni le message ni sa durée ne révèlent l'existence du compte.
   const prisma = await getPrisma();
-
-  const existing = await prisma.user.findUnique({
-    where: { email },
-    select: { id: true },
-  });
-
-  if (existing) {
-    return NextResponse.json(
-      { error: "Un compte existe déjà avec cet email." },
-      { status: 409 }
-    );
+  try {
+    await prisma.user.create({
+      data: { name, email, passwordHash: hashPassword(password) },
+      select: { id: true },
+    });
+  } catch (err) {
+    if (!(err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002")) {
+      return NextResponse.json(
+        { error: "Impossible de créer le compte pour le moment." },
+        { status: 500 }
+      );
+    }
   }
 
-  const user = await prisma.user.create({
-    data: {
-      name,
-      email,
-      passwordHash: hashPassword(password),
-    },
-    select: { id: true, name: true, email: true },
-  });
-
-  return NextResponse.json({ user }, { status: 201 });
+  return NextResponse.json({ ok: true, message: REGISTER_NEUTRAL_MESSAGE });
 }

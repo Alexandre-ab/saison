@@ -17,6 +17,8 @@ export interface ModerationDeal {
   originalPriceCents: number;
   promoPriceCents: number;
   source: string;
+  /** Présent dans la section « Signalements récents ». */
+  reports?: { count: number; reasons: string; hidden: boolean };
 }
 
 type Decision = "published" | "rejected";
@@ -24,7 +26,14 @@ type Decision = "published" | "rejected";
 const actionClass =
   "inline-flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-full px-4 text-xs font-semibold transition-[background-color,opacity,transform] duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/60 focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-50 cursor-pointer";
 
-export function AdminModerationQueue({ deals }: { deals: ModerationDeal[] }) {
+/** File de décision admin : offres en attente, ou offres signalées si `reported`. */
+export function AdminModerationQueue({
+  deals,
+  reported = false,
+}: {
+  deals: ModerationDeal[];
+  reported?: boolean;
+}) {
   const router = useRouter();
   const [items, setItems] = useState(deals);
   const [prevDeals, setPrevDeals] = useState(deals);
@@ -37,6 +46,7 @@ export function AdminModerationQueue({ deals }: { deals: ModerationDeal[] }) {
   const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
 
   async function decide(deal: ModerationDeal, status: Decision) {
+    const online = deal.reports?.hidden === false;
     setBusyId(deal.id);
     setMessage(null);
     try {
@@ -51,7 +61,7 @@ export function AdminModerationQueue({ deals }: { deals: ModerationDeal[] }) {
         return;
       }
       setItems((prev) => prev.filter((item) => item.id !== deal.id));
-      setMessage({ text: `« ${deal.title} » ${status === "published" ? "publiée" : "rejetée"}.` });
+      setMessage({ text: `« ${deal.title} » ${status === "rejected" ? "rejetée" : online ? "reste en ligne" : "publiée"}.` });
       router.refresh();
     } catch {
       setMessage({ text: "Erreur réseau. Réessaie.", error: true });
@@ -64,7 +74,8 @@ export function AdminModerationQueue({ deals }: { deals: ModerationDeal[] }) {
     <div className="space-y-3">
       <p className="text-sm text-muted">
         <strong className="text-foreground tabular-nums">{items.length}</strong>{" "}
-        {items.length > 1 ? "offres en attente" : "offre en attente"}
+        {items.length > 1 ? "offres" : "offre"}{" "}
+        {!reported ? "en attente" : items.length > 1 ? "signalées" : "signalée"}
       </p>
 
       <p
@@ -76,7 +87,7 @@ export function AdminModerationQueue({ deals }: { deals: ModerationDeal[] }) {
 
       {items.length === 0 ? (
         <p className="rounded-2xl bg-surface-muted px-4 py-6 text-center text-sm text-muted">
-          Rien à valider pour l&apos;instant.
+          {reported ? "Aucun signalement à traiter." : "Rien à valider pour l'instant."}
         </p>
       ) : (
         <ul className="divide-y divide-border border-t border-border">
@@ -104,6 +115,15 @@ export function AdminModerationQueue({ deals }: { deals: ModerationDeal[] }) {
                       <span className="text-muted line-through">{formatPriceEur(deal.originalPriceCents)}</span>
                       {discount > 0 && <span className="font-semibold text-hot">-{discount}%</span>}
                     </span>
+                    {deal.reports && (
+                      <span className="mt-1 block text-xs text-muted">
+                        <strong className="font-semibold text-hot">
+                          {deal.reports.count} signalement{deal.reports.count > 1 && "s"}
+                          {deal.reports.hidden && " · Masquée"}
+                        </strong>{" "}
+                        — {deal.reports.reasons}
+                      </span>
+                    )}
                   </span>
                 </Link>
 
@@ -136,7 +156,7 @@ export function AdminModerationQueue({ deals }: { deals: ModerationDeal[] }) {
                     className={cn(actionClass, "bg-foreground text-surface hover:bg-foreground/90")}
                   >
                     <Check className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-                    Publier
+                    {deal.reports && !deal.reports.hidden ? "Clore" : "Publier"}
                   </button>
                 </div>
               </li>

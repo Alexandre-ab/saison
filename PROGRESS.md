@@ -87,12 +87,22 @@
   - Lecture seule : User-Agent « bot », donc aucun clic sortant compté. Le secret n'est jamais affiché.
   - Logique pure et tests : `src/lib/check-prod.ts`, `src/lib/check-prod.test.ts`.
   - Vérifié en local (D1 locale) : tout OK, secret absent ou faux, offre introuvable, serveur injoignable, délai dépassé, migration `0005` manquante. **Pas encore lancé sur la prod.**
+- **ROADMAP V2 — Étape 3 : anti-abus** :
+  - **Limitation de fréquence** (`src/lib/rate-limit.ts`) : bindings Cloudflare `RL_AUTH` (10/min) et `RL_WRITE` (30/min), repli en mémoire sinon. Réponse `429` sur connexion, inscription, publication, commentaires, votes et signalements. Connexion limitée par IP (route Auth.js) et par e-mail (`authorize`). Aucune IP en base.
+  - **Turnstile** (`src/lib/turnstile.ts`, `TurnstileWidget`) sur `/register` et `/deals/new`, sans dépendance npm. Ignoré sans `TURNSTILE_SECRET_KEY` ; avec la clé, toute erreur refuse la requête (5 s max).
+  - **Nouveaux membres** (`src/lib/moderation.ts`) : moins de 3 offres publiées → offre en attente dans `/admin`, avec message de confirmation. Les admins publient directement.
+  - **Signalements** : modèle `Report` (migration `migrations/0006_reports.sql`, appliquée en **local** uniquement), `POST /api/deals/[id]/report`, bouton « Signaler cette offre » (4 motifs), masquage automatique à 5 signalements, section « Signalements récents » dans `/admin`.
+  - **Inscription neutre** : même réponse que l'e-mail soit libre ou déjà pris, et plus de connexion automatique après l'inscription.
+  - Vérifié sur une copie locale (D1, R2 et bindings simulés) : tous les `429`, le parcours en attente → publication → 4ᵉ offre directe, le masquage au 5ᵉ signalement, et Turnstile avec les clés de test Cloudflare.
 
 ## Reste à faire (post-V1 / évolutions possibles)
 - Définir `ADMIN_EMAILS` en secret/variable sur Cloudflare Workers pour accéder à `/admin` en prod.
 - Appliquer `migrations/0003_ingestion.sql` sur D1 distant (`wrangler d1 migrations apply saison-db --remote`) et définir le secret `INGEST_SECRET` (≥ 16 caractères) sur Cloudflare Workers.
 - Appliquer `migrations/0004_feed_sources.sql` sur D1 distant puis définir les secrets GitHub `SAISON_URL` et `INGEST_SECRET` pour activer la synchro toutes les 6 h.
 - Appliquer `migrations/0005_hot_score.sql` sur D1 distant **avant** de déployer l'étape 1 (sinon l'accueil échoue), puis lancer une fois `POST /api/admin/recompute-hot-score`.
+- Appliquer `migrations/0006_reports.sql` sur D1 distant **avant** de déployer l'étape 3 (sinon `/admin`, la modération et les signalements échouent).
+- Créer un widget Turnstile, puis définir **les deux clés ensemble** : `NEXT_PUBLIC_TURNSTILE_SITE_KEY` au moment du build et le secret `TURNSTILE_SECRET_KEY` sur le Worker. Avec le secret seul, toute inscription et toute publication seraient refusées.
+- Mettre à jour `/confidentialite` avant d'activer Turnstile : script tiers Cloudflare, IP transmise pour la vérification, signalements enregistrés.
 - Après ces migrations, secrets et déploiement : lancer `SAISON_URL=https://saison.saison-fr.workers.dev INGEST_SECRET=… npm run check:prod` **sans `dealId`** (le secret local du `.env` est utilisé si `INGEST_SECRET` n'est pas fourni).
 - **CPU de `scryptSync` à vérifier en prod** : le plan gratuit Workers limite chaque requête à 10 ms de CPU et un hachage en consomme environ 17 ms sur le Mac de dev. Lancer `npx wrangler tail saison`, faire une inscription puis une connexion, et chercher `exceededCpu` (erreur 1102) ; comparer avec le temps CPU affiché dans les métriques du Worker. En cas de dépassement : plan payant ou autre méthode de hachage.
 - *(Optionnel)* Activer **R2 Object Storage** dans Cloudflare Dashboard + créer le bucket `saison-uploads` pour l'upload de nouvelles photos en prod.
@@ -107,7 +117,13 @@
 - **Recalcul de `hotScore` par lots de 33** : `CASE` + `IN` utilisent 3 paramètres par offre et D1 refuse plus de 100 paramètres par requête (un lot de 40 échoue sur D1, mais passe sur SQLite local).
 - **1re page rendue par le serveur**, suite chargée côté client : l'ordre affiché ne bouge pas après un vote une fois « Voir plus » utilisé ; changer de filtre, de tri ou de vue repart de la 1re page.
 
+- **Une décision admin efface les signalements** de l'offre (`PATCH /api/admin/deals/[id]/status`) : sinon une offre republiée serait masquée à nouveau dès le signalement suivant. « Clore » republie simplement une offre déjà en ligne.
+
 ## Problèmes connus
+- Sans vérification d'e-mail, on peut encore deviner qu'un compte existe : s'inscrire avec l'adresse, puis essayer de se connecter avec le mot de passe choisi.
+- Les compteurs Cloudflare sont tenus par emplacement réseau, pas au niveau mondial. La limite par e-mail permet aussi à un tiers de bloquer brièvement la connexion d'un membre.
+- 5 comptes suffisent à masquer une offre jusqu'à la décision d'un admin. Après clôture, ces mêmes comptes peuvent la signaler à nouveau.
+- L'auteur ne voit pas ses offres en attente dans `/profile` (seules les offres publiées y figurent).
 - `check:prod` avec un `dealId` peut afficher « Tout est OK » alors que le fil est cassé : `GET /` répond `200` même si sa requête SQL échoue (`loading.tsx` envoie le statut avant l'erreur). Sans `dealId`, `GET /api/deals` répond `500` et le script affiche `KO`.
 - Recherche : `LIKE` SQLite ne reconnaît pas les accents (« ecru » ne trouve plus « Écru ») et n'ignore la casse que pour l'ASCII. Le filtre marque exige l'orthographe exacte. Recherche tronquée à 48 octets (limite D1 des motifs `LIKE`).
 - Le recalcul de `hotScore` coûte au plus 8 requêtes D1 par tranche de 200 offres publiées : le plafond de 50 requêtes par appel du plan gratuit Cloudflare serait atteint vers 1 200 offres.

@@ -18,6 +18,7 @@ model User {
   votes     Vote[]
   comments  Comment[]
   favorites Favorite[]
+  reports   Report[]
 }
 
 model Deal {
@@ -47,6 +48,7 @@ model Deal {
   comments  Comment[]
   favorites Favorite[]
   clicks    OutboundClick[]
+  reports   Report[]
 
   @@index([category])
   @@index([temperature])
@@ -92,6 +94,21 @@ model Favorite {
   deal Deal @relation(fields: [dealId], references: [id], onDelete: Cascade)
 
   @@unique([userId, dealId])
+}
+
+model Report {
+  id        String   @id @default(cuid())
+  reason    String
+  userId    String
+  dealId    String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deal Deal @relation(fields: [dealId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, dealId])
+  @@index([dealId])
+  @@index([createdAt])
 }
 
 model MerchantProgram {

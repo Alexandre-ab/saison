@@ -1,8 +1,13 @@
-import NextAuth from "next-auth";
+import NextAuth, { CredentialsSignin } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
-import { loginSchema } from "@/lib/auth-schemas";
+import { loginSchema, RATE_LIMITED_CODE } from "@/lib/auth-schemas";
 import { verifyPassword } from "@/lib/password";
 import { getPrisma } from "@/lib/prisma";
+import { checkRateLimit } from "@/lib/rate-limit";
+
+class RateLimitedSignin extends CredentialsSignin {
+  code = RATE_LIMITED_CODE;
+}
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   trustHost: true,
@@ -19,6 +24,11 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       async authorize(credentials) {
         const parsed = loginSchema.safeParse(credentials);
         if (!parsed.success) return null;
+
+        // Par e-mail : freine l'essai de mots de passe sur un même compte depuis plusieurs IP
+        if (!(await checkRateLimit("RL_AUTH", `login:email:${parsed.data.email}`))) {
+          throw new RateLimitedSignin();
+        }
 
         const prisma = await getPrisma();
         const user = await prisma.user.findUnique({

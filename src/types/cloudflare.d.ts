@@ -1,4 +1,4 @@
-import type { D1Database, R2Bucket } from "@cloudflare/workers-types";
+import type { D1Database, R2Bucket, RateLimit } from "@cloudflare/workers-types";
 
 declare global {
   interface CloudflareEnv {
@@ -8,6 +8,9 @@ declare global {
     SKIMLINKS_PUBLISHER_ID?: string;
     ADMIN_EMAILS?: string;
     INGEST_SECRET?: string;
+    TURNSTILE_SECRET_KEY?: string;
+    RL_AUTH?: RateLimit;
+    RL_WRITE?: RateLimit;
   }
 }
 

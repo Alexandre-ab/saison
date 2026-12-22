@@ -4,8 +4,11 @@ import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
-import { Button } from "@/components/ui/button";
+import { isTurnstileEnabled, TurnstileWidget } from "@/components/turnstile-widget";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { RATE_LIMITED_CODE, REGISTER_NEUTRAL_MESSAGE } from "@/lib/auth-schemas";
+import { cn, focusOnMount } from "@/lib/utils";
 
 interface AuthFormProps {
   mode: "login" | "register";
@@ -19,12 +22,21 @@ export function AuthForm({ mode, callbackUrl = "/" }: AuthFormProps) {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const [turnstileKey, setTurnstileKey] = useState(0);
+  const [registered, setRegistered] = useState(false);
 
   const isRegister = mode === "register";
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+
+    if (isRegister && isTurnstileEnabled && !turnstileToken) {
+      setError("Termine la vérification anti-robot avant de continuer.");
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -32,14 +44,20 @@ export function AuthForm({ mode, callbackUrl = "/" }: AuthFormProps) {
         const res = await fetch("/api/auth/register", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ name, email, password }),
+          body: JSON.stringify({ name, email, password, turnstileToken: turnstileToken ?? undefined }),
         });
 
         const data = (await res.json()) as { error?: string };
         if (!res.ok) {
           setError(data.error ?? "Impossible de créer le compte.");
+          setTurnstileToken(null);
+          setTurnstileKey((key) => key + 1);
           return;
         }
+
+        // Pas de connexion automatique : son échec révélerait que l'e-mail est déjà pris
+        setRegistered(true);
+        return;
       }
 
       const result = await signIn("credentials", {
@@ -49,7 +67,11 @@ export function AuthForm({ mode, callbackUrl = "/" }: AuthFormProps) {
       });
 
       if (result?.error) {
-        setError("Email ou mot de passe incorrect.");
+        setError(
+          result.code === RATE_LIMITED_CODE
+            ? "Trop de tentatives. Réessaie dans une minute."
+            : "Email ou mot de passe incorrect."
+        );
         return;
       }
 
@@ -60,6 +82,20 @@ export function AuthForm({ mode, callbackUrl = "/" }: AuthFormProps) {
     } finally {
       setLoading(false);
     }
+  }
+
+  if (registered) {
+    return (
+      <div className="mx-auto w-full max-w-md space-y-5 rounded-2xl border border-border bg-surface p-6 sm:p-8">
+        <div ref={focusOnMount} tabIndex={-1} className="space-y-2 focus:outline-none">
+          <h1 className="text-2xl font-bold tracking-tight">Inscription envoyée</h1>
+          <p className="text-sm text-muted">{REGISTER_NEUTRAL_MESSAGE}</p>
+        </div>
+        <Link href="/login" className={cn(buttonVariants(), "w-full")}>
+          Se connecter
+        </Link>
+      </div>
+    );
   }
 
   return (
@@ -131,6 +167,8 @@ export function AuthForm({ mode, callbackUrl = "/" }: AuthFormProps) {
             onChange={(e) => setPassword(e.target.value)}
           />
         </div>
+
+        {isRegister && <TurnstileWidget key={turnstileKey} onToken={setTurnstileToken} />}
 
         {error && (
           <p

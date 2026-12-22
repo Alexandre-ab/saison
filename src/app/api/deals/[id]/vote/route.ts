@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth-helpers";
 import { computeHotScore } from "@/lib/feed-filters";
 import { getPrisma } from "@/lib/prisma";
+import { enforceRateLimit, getClientRateLimitKey } from "@/lib/rate-limit";
 import { computeNextVote, voteSchema, type VoteValue } from "@/lib/vote-schemas";
 
 export async function POST(
@@ -16,6 +17,9 @@ export async function POST(
       { status: 401 }
     );
   }
+
+  const limited = await enforceRateLimit("RL_WRITE", getClientRateLimitKey(request, "vote", user.id));
+  if (limited) return limited;
 
   let body: unknown;
   try {

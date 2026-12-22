@@ -6,6 +6,7 @@ import { AdminMerchantsPanel } from "@/components/admin-merchants-panel";
 import { AdminModerationQueue } from "@/components/admin-moderation-queue";
 import { requireAdminForPage } from "@/lib/admin";
 import { getAdminDashboardData } from "@/lib/admin-queries";
+import { REPORT_HIDE_THRESHOLD } from "@/lib/report-schemas";
 import { cn } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -33,8 +34,16 @@ function EmptyState({ children }: { children: React.ReactNode }) {
 
 export default async function AdminPage() {
   await requireAdminForPage();
-  const { clicks, topDeals, topDomains, merchants, pendingDeals, feedPublished, feedSources } =
-    await getAdminDashboardData();
+  const {
+    clicks,
+    topDeals,
+    topDomains,
+    merchants,
+    pendingDeals,
+    feedPublished,
+    feedSources,
+    reportedDeals,
+  } = await getAdminDashboardData();
 
   const stats = [
     { label: "7 derniers jours", value: clicks.last7Days },
@@ -65,9 +74,16 @@ export default async function AdminPage() {
 
       <Section
         title="File de validation"
-        hint="Offres importées depuis des flux officiels (remise ≥ 25 %) : vérifie chez le marchand puis publie ou rejette."
+        hint="Offres de flux officiels, premières offres des nouveaux membres et offres masquées après signalements : vérifie chez le marchand puis publie ou rejette."
       >
         <AdminModerationQueue deals={pendingDeals} />
+      </Section>
+
+      <Section
+        title="Signalements récents"
+        hint={`Masquage automatique à ${REPORT_HIDE_THRESHOLD} signalements. Clore, publier ou rejeter une offre efface ses signalements.`}
+      >
+        <AdminModerationQueue deals={reportedDeals} reported />
       </Section>
 
       <div className="grid gap-6 lg:grid-cols-2">

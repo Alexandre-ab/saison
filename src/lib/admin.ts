@@ -16,7 +16,7 @@ export function isAdminEmail(email: string, rawAdminEmails?: string): boolean {
   return normalized !== "" && parseAdminEmails(rawAdminEmails).has(normalized);
 }
 
-async function isAdminUser(user: AuthenticatedUser): Promise<boolean> {
+export async function isAdminUser(user: AuthenticatedUser): Promise<boolean> {
   const env = await getCloudflareEnv();
   return isAdminEmail(user.email, env?.ADMIN_EMAILS ?? process.env.ADMIN_EMAILS);
 }
