@@ -12,6 +12,7 @@ import { FavoriteButton } from "@/components/favorite-button";
 import { PriceHistoryCard, VerifiedPriceBadge } from "@/components/price-history-card";
 import { ReferencePrice } from "@/components/reference-price";
 import { ReportDealButton } from "@/components/report-deal-button";
+import { ReputationBadge } from "@/components/reputation-badge";
 import { TemperatureOrb } from "@/components/temperature-orb";
 import { VoteControls } from "@/components/vote-controls";
 import { Badge } from "@/components/ui/badge";
@@ -29,6 +30,7 @@ import {
   parseSizes,
 } from "@/lib/deals";
 import { getDealDetail, getDealForMetadata } from "@/lib/deals-queries";
+import { getResizedImageSrc } from "@/lib/image-resize";
 import {
   buildDealJsonLd,
   buildDealMetadataDescription,
@@ -90,6 +92,7 @@ export default async function DealDetailPage({ params }: DealPageProps) {
 
   const {
     deal,
+    authorReputation,
     related,
     priceHistory,
     userVote,
@@ -156,7 +159,7 @@ export default async function DealDetailPage({ params }: DealPageProps) {
         <div className="lg:col-span-6">
           <div className="relative aspect-[3/4] w-full overflow-hidden rounded-3xl border border-border bg-surface-muted">
             <Image
-              src={deal.imageUrl}
+              src={getResizedImageSrc(deal.imageUrl, 800)}
               alt={`${deal.brand} — ${deal.title}`}
               fill
               priority
@@ -317,13 +320,14 @@ export default async function DealDetailPage({ params }: DealPageProps) {
               )}
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-1 text-xs text-muted">
-                <span className="inline-flex items-center gap-1.5">
+                <span className="inline-flex min-w-0 flex-wrap items-center gap-1.5">
                   <User className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                  Partagé par{" "}
-                  <strong className="font-medium text-foreground">
+                  Partagé par
+                  <strong className="min-w-0 break-words font-medium text-foreground">
                     {deal.author.name}
-                  </strong>{" "}
-                  · {formatShortDate(deal.createdAt)}
+                  </strong>
+                  <ReputationBadge level={authorReputation.level} />
+                  <span>· {formatShortDate(deal.createdAt)}</span>
                 </span>
 
                 <ExpirationBadge expiration={expiration} />

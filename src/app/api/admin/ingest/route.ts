@@ -4,9 +4,12 @@ import { getAdminUser, parseAdminEmails } from "@/lib/admin";
 import { adminGuard, hasIngestBearer, readJson } from "@/lib/admin-api";
 import { stripThirdPartyTracking } from "@/lib/affiliate";
 import { getCloudflareEnv } from "@/lib/cloudflare";
+import { MAX_FEED_IMAGE_COPIES, mirrorFeedImageToStorage } from "@/lib/feed-image";
+import { isSafeFeedUrl } from "@/lib/feed-source-schemas";
 import { ingestBatchSchema, isDiscountHighEnough, type IngestItem } from "@/lib/ingest";
 import { buildPricePoints } from "@/lib/price-history";
 import { getPrisma } from "@/lib/prisma";
+import { removeUploadedImage } from "@/lib/upload";
 
 type PrismaClient = Awaited<ReturnType<typeof getPrisma>>;
 
@@ -106,6 +109,7 @@ export async function POST(request: Request) {
   const existing = await findExistingKeys(prisma, candidates);
   let created = 0;
   let skippedDuplicate = 0;
+  let imageCopies = 0;
 
   for (const { cleanUrl, sizes, ...item } of candidates) {
     if (existing.externalIds.has(item.externalId) || existing.cleanUrls.has(cleanUrl)) {
@@ -116,10 +120,18 @@ export async function POST(request: Request) {
     existing.externalIds.add(item.externalId);
     existing.cleanUrls.add(cleanUrl);
 
+    // Tentatives comptées, réussies ou non : chacune consomme des sous-requêtes
+    const canCopyImage = imageCopies < MAX_FEED_IMAGE_COPIES && isSafeFeedUrl(item.imageUrl);
+    if (canCopyImage) imageCopies++;
+    const image = canCopyImage
+      ? await mirrorFeedImageToStorage(item.imageUrl)
+      : { url: item.imageUrl, mirrored: false };
+
     try {
       await prisma.deal.create({
         data: {
           ...item,
+          imageUrl: image.url,
           shopUrl: cleanUrl,
           sizes: JSON.stringify(sizes),
           // Jamais publiée ici : les alertes partent à la validation dans `/admin`
@@ -130,6 +142,10 @@ export async function POST(request: Request) {
       });
       created++;
     } catch (error) {
+      // Offre non créée : sa copie ne servirait à rien
+      if (image.mirrored) {
+        await removeUploadedImage(image.url.slice("/api/uploads/".length)).catch(() => undefined);
+      }
       // Course possible avec un import concurrent (index unique sur externalId)
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
         skippedDuplicate++;

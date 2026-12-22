@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth-helpers";
+import { createComment } from "@/lib/comment-db";
 import { commentCursorSchema, commentSchema } from "@/lib/comment-schemas";
 import { getCommentsPage } from "@/lib/deals-queries";
 import { getPrisma } from "@/lib/prisma";
@@ -27,7 +28,7 @@ export async function GET(
         select: { id: true },
       }),
       cursor
-        ? prisma.comment.findUnique({ where: { id: cursor, dealId }, select: { id: true } })
+        ? prisma.comment.findUnique({ where: { id: cursor, dealId, parentId: null }, select: { id: true } })
         : null,
     ]);
     if (!deal) {
@@ -91,29 +92,8 @@ export async function POST(
     return NextResponse.json({ error: "Deal introuvable." }, { status: 404 });
   }
 
-  const created = await prisma.comment.create({
-    data: {
-      body: parsed.data.body,
-      dealId,
-      userId: user.id,
-    },
-    select: {
-      id: true,
-      body: true,
-      createdAt: true,
-      user: { select: { id: true, name: true } },
-    },
-  });
-
-  return NextResponse.json(
-    {
-      comment: {
-        id: created.id,
-        body: created.body,
-        createdAt: created.createdAt.toISOString(),
-        author: created.user,
-      },
-    },
-    { status: 201 }
-  );
+  const result = await createComment(prisma, { dealId, userId: user.id, ...parsed.data });
+  return result.ok
+    ? NextResponse.json({ comment: result.comment }, { status: 201 })
+    : NextResponse.json({ error: result.error }, { status: result.status });
 }

@@ -113,17 +113,22 @@ model Vote {
   @@unique([userId, dealId])
 }
 
+/// `parentId` : réponse à un commentaire principal, un seul niveau (contrôlé par `src/lib/comment-db.ts`).
 model Comment {
   id        String   @id @default(cuid())
   body      String
   userId    String
   dealId    String
+  parentId  String?
   createdAt DateTime @default(now())
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  deal Deal @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  user    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deal    Deal      @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  parent  Comment?  @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies Comment[] @relation("CommentReplies")
 
   @@index([dealId])
+  @@index([parentId])
 }
 
 model Favorite {

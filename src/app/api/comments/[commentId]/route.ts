@@ -18,7 +18,8 @@ export async function DELETE(
     where: { id: commentId, userId: user.id },
   });
 
-  if (deleted.count === 1) {
+  // D1 compte aussi les réponses supprimées en cascade : le total peut dépasser 1
+  if (deleted.count > 0) {
     return NextResponse.json({ ok: true });
   }
 

@@ -4,6 +4,7 @@ import { DealCard } from "@/components/deal-card";
 import { DeleteDealButton } from "@/components/delete-deal-button";
 import { EmailVerificationBanner } from "@/components/email-verification-banner";
 import { ProfileSizesEditor } from "@/components/profile-sizes-editor";
+import { ReputationBadge } from "@/components/reputation-badge";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { ALERTS_PATH } from "@/lib/alerts";
@@ -23,7 +24,7 @@ export default async function ProfilePage({
   const rawTab = Array.isArray(params.tab) ? params.tab[0] : params.tab;
   const activeTab = rawTab === "favorites" ? "favorites" : "posted";
 
-  const [{ postedDeals, favoriteDeals, favoriteIds, userVotes, now }, sizes, emailVerified] =
+  const [{ postedDeals, favoriteDeals, favoriteIds, userVotes, reputation, now }, sizes, emailVerified] =
     await Promise.all([
       getUserProfileData(user.id),
       getUserSizes(user.id),
@@ -41,9 +42,10 @@ export default async function ProfilePage({
             {initial}
           </span>
           <div className="min-w-0">
-            <h1 className="truncate text-2xl font-bold tracking-tight">
-              {user.name}
-            </h1>
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+              <h1 className="min-w-0 truncate text-2xl font-bold tracking-tight">{user.name}</h1>
+              <ReputationBadge level={reputation.level} />
+            </div>
             <p className="truncate text-sm text-muted">{user.email}</p>
             {emailVerified && (
               <Badge variant="subtle" className="mt-2 gap-1">

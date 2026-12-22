@@ -1,12 +1,16 @@
 import { NextResponse } from "next/server";
+import { fetchResizedImage, parseImageWidth } from "@/lib/image-resize";
 import {
   getUploadContentType,
   isSafeUploadFilename,
   readUploadedImage,
 } from "@/lib/upload";
 
+// Nom de fichier unique par image : le contenu d'une adresse ne change jamais
+const IMMUTABLE_CACHE = "public, max-age=31536000, immutable";
+
 export async function GET(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ filename: string }> }
 ) {
   const { filename } = await context.params;
@@ -14,6 +18,18 @@ export async function GET(
 
   if (!isSafeUploadFilename(filename) || !contentType) {
     return NextResponse.json({ error: "Fichier introuvable." }, { status: 404 });
+  }
+
+  const width = parseImageWidth(new URL(request.url).searchParams.get("w"));
+  const resized = width ? await fetchResizedImage(filename, width) : null;
+  if (resized) {
+    return new NextResponse(resized.body, {
+      headers: {
+        "Content-Type": resized.headers.get("Content-Type") ?? contentType,
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": IMMUTABLE_CACHE,
+      },
+    });
   }
 
   const fileBytes = await readUploadedImage(filename);
@@ -27,7 +43,8 @@ export async function GET(
       "Content-Type": contentType,
       "Content-Length": String(fileBytes.byteLength),
       "X-Content-Type-Options": "nosniff",
-      "Cache-Control": "public, max-age=31536000, immutable",
+      // Original servi à la place d'une version réduite : cache court, pour retenter plus tard
+      "Cache-Control": width ? "public, max-age=3600" : IMMUTABLE_CACHE,
     },
   });
 }

@@ -18,6 +18,7 @@ import {
   parseSizes,
 } from "@/lib/deals";
 import { type VoteValue } from "@/lib/vote-schemas";
+import { getResizedImageSrc } from "@/lib/image-resize";
 import { cn } from "@/lib/utils";
 
 const MAX_SIZES = 5;
@@ -56,7 +57,7 @@ export function DealListRow({
         className="relative aspect-square w-24 shrink-0 self-start overflow-hidden rounded-xl bg-surface-muted sm:w-32"
       >
         <Image
-          src={deal.imageUrl}
+          src={getResizedImageSrc(deal.imageUrl, 480)}
           alt=""
           fill
           sizes="(max-width: 640px) 96px, 128px"

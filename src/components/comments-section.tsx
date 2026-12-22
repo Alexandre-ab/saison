@@ -2,10 +2,10 @@
 
 import { useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { MessageCircle, Trash2 } from "lucide-react";
+import { MessageCircle } from "lucide-react";
+import { COMMENT_FIELD_CLASS, CommentThread } from "@/components/comment-thread";
 import { Button } from "@/components/ui/button";
 import type { CommentItem, CommentsPage } from "@/lib/comment-schemas";
-import { formatShortDate } from "@/lib/deals";
 import { cn } from "@/lib/utils";
 
 interface CommentsSectionProps {
@@ -72,34 +72,42 @@ export function CommentsSection({
     }
   }
 
+  /** Envoie un commentaire ou une réponse ; renvoie le message d'erreur éventuel. */
+  async function postComment(text: string, parentId?: string): Promise<string | null> {
+    try {
+      const res = await fetch(`/api/deals/${dealId}/comments`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ body: text, parentId }),
+      });
+      const data = (await res.json()) as { comment?: CommentItem; error?: string };
+      const created = data.comment;
+      if (!res.ok || !created) return data.error ?? "Impossible d'ajouter le commentaire.";
+
+      setComments((prev) =>
+        parentId
+          ? prev.map((item) =>
+              item.id === parentId ? { ...item, replies: [...item.replies, created] } : item
+            )
+          : [created, ...prev]
+      );
+      setTotalCount((count) => count + 1);
+      return null;
+    } catch {
+      return "Erreur réseau. Réessaie.";
+    }
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!body.trim() || submitting) return;
 
     setSubmitting(true);
     setError(null);
-
-    try {
-      const res = await fetch(`/api/deals/${dealId}/comments`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ body }),
-      });
-
-      const data = (await res.json()) as { comment?: CommentItem; error?: string };
-      if (!res.ok || !data.comment) {
-        setError(data.error ?? "Impossible d'ajouter le commentaire.");
-        return;
-      }
-
-      setComments((prev) => [data.comment!, ...prev]);
-      setTotalCount((count) => count + 1);
-      setBody("");
-    } catch {
-      setError("Erreur réseau. Réessaie.");
-    } finally {
-      setSubmitting(false);
-    }
+    const message = await postComment(body);
+    if (message) setError(message);
+    else setBody("");
+    setSubmitting(false);
   }
 
   async function handleDelete(commentId: string) {
@@ -114,8 +122,14 @@ export function CommentsSection({
         setError(data.error ?? "Impossible de supprimer ce commentaire.");
         return;
       }
-      setComments((prev) => prev.filter((item) => item.id !== commentId));
-      setTotalCount((count) => Math.max(0, count - 1));
+      // Un commentaire principal emporte ses réponses
+      const removed = 1 + (comments.find((item) => item.id === commentId)?.replies.length ?? 0);
+      setComments((prev) =>
+        prev
+          .filter((item) => item.id !== commentId)
+          .map((item) => ({ ...item, replies: item.replies.filter((reply) => reply.id !== commentId) }))
+      );
+      setTotalCount((count) => Math.max(0, count - removed));
     } catch {
       setError("Erreur réseau. Réessaie.");
     } finally {
@@ -157,7 +171,7 @@ export function CommentsSection({
             maxLength={600}
             required
             placeholder="Partage un avis taille, qualité ou disponibilité…"
-            className="w-full resize-none rounded-2xl border border-input-border bg-background px-4 py-3 text-base text-foreground placeholder:text-muted transition-[border-color,box-shadow] duration-150 focus-visible:border-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/60 focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:text-sm"
+            className={COMMENT_FIELD_CLASS}
           />
 
           <div className="flex items-center justify-between gap-3">
@@ -196,51 +210,16 @@ export function CommentsSection({
         </p>
       ) : (
         <ul className="divide-y divide-border/70">
-          {comments.map((comment) => {
-            const isOwner = currentUserId === comment.author.id;
-            const initial = comment.author.name.charAt(0).toUpperCase();
-
-            return (
-              <li key={comment.id} className="py-4 first:pt-2 last:pb-0">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-2.5">
-                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-surface-muted text-xs font-semibold text-foreground">
-                      {initial}
-                    </span>
-                    <div>
-                      <p className="text-xs font-semibold text-foreground">
-                        {comment.author.name}
-                      </p>
-                      <p className="text-[11px] text-muted">
-                        {formatShortDate(new Date(comment.createdAt))}
-                      </p>
-                    </div>
-                  </div>
-
-                  {isOwner && (
-                    <button
-                      type="button"
-                      disabled={deletingId === comment.id}
-                      onClick={() => handleDelete(comment.id)}
-                      aria-label="Supprimer mon commentaire"
-                      title="Supprimer"
-                      className="inline-flex h-11 w-11 items-center justify-center rounded-full text-muted transition-colors duration-150 hover:bg-surface-muted hover:text-hot focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/60 disabled:opacity-50 cursor-pointer sm:h-8 sm:w-8"
-                    >
-                      <Trash2
-                        className="h-3.5 w-3.5"
-                        strokeWidth={1.75}
-                        aria-hidden="true"
-                      />
-                    </button>
-                  )}
-                </div>
-
-                <p className="mt-2.5 break-words whitespace-pre-line pl-9 text-sm leading-relaxed text-foreground/90">
-                  {comment.body}
-                </p>
-              </li>
-            );
-          })}
+          {comments.map((comment) => (
+            <CommentThread
+              key={comment.id}
+              comment={comment}
+              currentUserId={currentUserId}
+              deletingId={deletingId}
+              onDelete={handleDelete}
+              onReply={(text) => postComment(text, comment.id)}
+            />
+          ))}
         </ul>
       )}
 

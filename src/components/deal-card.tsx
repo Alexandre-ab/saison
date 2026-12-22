@@ -17,6 +17,7 @@ import {
   getSafeExternalUrl,
 } from "@/lib/deals";
 import { type VoteValue } from "@/lib/vote-schemas";
+import { getResizedImageSrc } from "@/lib/image-resize";
 import { cn } from "@/lib/utils";
 
 export interface DealCardItem {
@@ -72,7 +73,7 @@ export function DealCard({
         {/* Doublon du lien titre : retiré de l'ordre de tabulation */}
         <Link href={dealHref} tabIndex={-1} aria-hidden="true" className="absolute inset-0">
           <Image
-            src={deal.imageUrl}
+            src={getResizedImageSrc(deal.imageUrl, 480)}
             alt=""
             fill
             sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"

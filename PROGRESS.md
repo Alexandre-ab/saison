@@ -140,6 +140,14 @@
   - **Envoi** : `POST /api/admin/send-newsletter` (Bearer `INGEST_SECRET` ou admin) envoie les 10 meilleures offres actives, au plus une fois toutes les 20 h par abonné, par lots de 20. `.github/workflows/daily-newsletter.yml` l'appelle chaque jour à 7 h UTC, jusqu'à ce que plus aucun e-mail ne parte.
   - **Pages marque** : `/marque/[slug]` (`src/lib/brands.ts`), avec métadonnées propres, « Voir plus » et entrée dans le sitemap ; le nom de la marque est un lien sur la fiche. `/confidentialite` mentionne la newsletter.
   - Tests : `telegram.test.ts`, `newsletter.test.ts` (base SQLite temporaire), `brands.test.ts`, compléments pour `email`, `seo`, `vote-db` et `affiliate`. Parcours HTTP vérifié avec `next start` sur une copie de la D1 locale (Resend et Telegram simulés) ; rendu vérifié dans Chrome à 375 px (clair et sombre) et 1280 px (clair). **Aucun e-mail ni message Telegram réel envoyé, GitHub Action jamais exécutée sur GitHub, pas encore vérifié sur la prod.**
+- **ROADMAP V2 — Étape 11 : communauté et images des flux (Roadmap V2 100 % terminée côté code)** :
+  - **Schéma** : `Comment.parentId` (migration `migrations/0013_community.sql`, appliquée en **local** uniquement).
+  - **Réputation** (`src/lib/reputation.ts`, `ReputationBadge`) : somme des températures des offres publiées du membre. Moins de 25 → « Membre », de 25 à 99 → « Éclaireur », 100 et plus → « Curateur ». Le score n'est ni affiché ni renvoyé par l'API. Badge sur la fiche (auteur, commentaires, réponses) et sur `/profile`, lu en une seule requête par tranche de 90 membres.
+  - **Réponses** (`src/lib/comment-db.ts`, `CommentThread`) : un seul niveau, contrôlé par le serveur (`400` sur une réponse, `404` si le commentaire n'existe plus ou vient d'une autre offre). La pagination porte sur les commentaires principaux ; le total compte aussi les réponses. Formulaire sous le commentaire ; `Échap` le ferme, rend le focus et garde le brouillon.
+  - **Images des flux** (`src/lib/feed-image.ts`) : à l'import, copie dans R2 des images des nouvelles offres. `https://` public uniquement, 3 redirections au plus revalidées une à une, 5 s et 5 Mo au plus, JPEG / PNG / WebP reconnus par leur contenu. Au moindre échec, ou sans R2, l'adresse du marchand est conservée et l'import continue. 10 copies tentées au plus par appel.
+  - **Taille réduite** (`src/lib/image-resize.ts`) : `GET /api/uploads/[filename]?w=480|800` fait redimensionner l'image par Cloudflare (`cf.image`, WebP). **Inactif par défaut** : demande un domaine personnalisé avec « Image Transformations » et `NEXT_PUBLIC_IMAGE_TRANSFORM_ORIGIN` défini au build. Sinon l'original est servi et les pages n'ajoutent pas `?w=`. Cartes, liste et modération demandent 480 px, la fiche 800 px. `next.config.ts` inchangé (`unoptimized: true`) : les images locales fonctionnent comme avant, et `sizes` n'a donc aucun effet sur le poids téléchargé.
+  - **Correction** : D1 compte les lignes supprimées en cascade. La suppression d'un commentaire ayant des réponses renvoyait `404` alors qu'elle avait réussi, et la photo d'une offre ayant reçu des votes ou des commentaires n'était pas effacée de R2.
+  - Tests : `reputation`, `comment-db`, `feed-image`, `image-resize`, routes d'import et de suppression de commentaire. Parcours vérifié avec `next start` sur une copie de la D1 locale et dans Chrome (320, 375 et 1280 px, clair ; 375 px, sombre). **Copie R2 et redimensionnement testés avec des simulations uniquement, pas encore vérifiés sur la prod.**
 
 ## Reste à faire (post-V1 / évolutions possibles)
 - Définir `ADMIN_EMAILS` en secret/variable sur Cloudflare Workers pour accéder à `/admin` en prod.
@@ -153,6 +161,9 @@
 - Appliquer `migrations/0010_alerts.sql` sur D1 distant **avant** de déployer l'étape 8 (sinon `/profile/alertes` échoue et aucune alerte ne part).
 - Appliquer `migrations/0011_price_points.sql` sur D1 distant **avant** de déployer l'étape 9 (sinon toutes les fiches échouent et aucun prix n'est relevé).
 - Appliquer `migrations/0012_acquisition.sql` sur D1 distant **avant** de déployer l'étape 10 (sinon la newsletter échoue, ainsi que toute requête qui lit une offre entière).
+- Appliquer `migrations/0013_community.sql` sur D1 distant **avant** de déployer l'étape 11 (sinon toutes les fiches et les commentaires échouent).
+- **Activer la copie des images de flux** : créer le bucket R2 `saison-uploads` et décommenter `r2_buckets` dans `wrangler.jsonc`. Tant que ce n'est pas fait, aucune image n'est copiée.
+- *(Optionnel)* **Images en taille réduite** : relier un domaine personnalisé au Worker, y activer « Image Transformations », puis définir `NEXT_PUBLIC_IMAGE_TRANSFORM_ORIGIN` au build (ex. `https://mon-domaine.fr`). Vérifier alors que `/api/uploads/<fichier>?w=480` renvoie bien du WebP.
 - **Activer Telegram** : créer un bot avec @BotFather, l'ajouter comme administrateur du canal, puis définir `TELEGRAM_BOT_TOKEN` et `TELEGRAM_CHAT_ID` sur le Worker.
 - **Activer la newsletter** : domaine Resend vérifié (ligne suivante) et secrets GitHub `SAISON_URL` et `INGEST_SECRET`, communs à la synchro des flux.
 - **Activer l'envoi d'e-mails** : vérifier un domaine dont on est propriétaire sur Resend, puis définir `RESEND_API_KEY` et `EMAIL_FROM` sur le Worker. L'expéditeur par défaut `onboarding@resend.dev` n'écrit qu'à l'adresse du compte Resend, donc pas aux membres. Vérifier aussi `AUTH_URL` : les liens des e-mails en dépendent.
@@ -179,8 +190,15 @@
 - **E-mails envoyés après la réponse** (`after` de Next.js) à l'inscription et pour le mot de passe oublié : la durée de la réponse ne révèle pas si le compte existe. En contrepartie, un envoi raté n'est pas retenté (erreur dans les journaux du Worker) ; le membre peut redemander un lien.
 - **Heure d'envoi réservée avant l'e-mail** (`lastNotifiedAt`), puis annulée si rien n'est parti : deux publications simultanées n'envoient ainsi qu'un seul e-mail par membre.
 - **240 relevés lus au plus par fiche**, les plus récents d'abord : une synchro toutes les 6 h en produit 120 en 30 jours. Une limite de 90 aurait ignoré une partie de la période, donc peut-être le prix le plus bas.
+- **Image copiée avant la création de l'offre** : aucune requête D1 en plus (50 au plus par appel sur le plan gratuit). Si la création échoue, la copie est supprimée. Copies l'une après l'autre pour limiter la mémoire du Worker.
 
 ## Problèmes connus
+- **Import de plus de 45 nouvelles offres environ par appel** : une requête D1 par offre créée, alors que le plan gratuit en accepte 50 par appel. Le script et `/admin` envoient des lots de 50 : un premier import risque donc d'échouer en cours de lot (les offres déjà créées restent). Même cause, autre effet : 10 images copiées au plus par lot, et les suivantes ne le seront jamais, car l'offre devient un doublon. Correctif recommandé pour les deux : des lots de 10.
+- Un hébergeur d'images qui ne répond pas ralentit l'import : jusqu'à 50 s par lot (10 images × 5 s).
+- L'image copiée d'une offre de flux rejetée reste dans R2, sans nettoyage automatique.
+- Au-delà de 50 réponses à un même commentaire, les plus récentes sont enregistrées et comptées, mais pas affichées.
+- Réputation : `Deal.authorId` n'a pas d'index, donc chaque fiche parcourt toutes les offres publiées (quota de lectures D1). Correctif possible : `@@index([authorId])`. Les offres des flux comptent pour le compte admin, qui sera donc vite « Curateur ».
+- Supprimer son commentaire supprime aussi les réponses des autres membres, sans confirmation.
 - Telegram : si la réponse dépasse 8 s alors que le message est bien parti, l'envoi compte comme raté et l'offre peut être publiée une seconde fois au vote suivant.
 - Newsletter : une adresse jamais confirmée reste en base, sans nettoyage automatique. Une même adresse peut recevoir jusqu'à 10 liens de confirmation par minute (limite `RL_AUTH`).
 - Newsletter : changer `AUTH_SECRET` rend invalides les liens de désinscription déjà envoyés. `unsubscribeTokenHash` est enregistré mais pas encore lu : c'est la signature qui est vérifiée.

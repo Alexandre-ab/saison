@@ -17,6 +17,14 @@ describe("commentSchema", () => {
     expect(commentSchema.safeParse({ body: "a" }).success).toBe(false);
     expect(commentSchema.safeParse({ body: "x".repeat(601) }).success).toBe(false);
   });
+
+  it("accepte un parentId facultatif et le nettoie", () => {
+    expect(commentSchema.parse({ body: "Merci !" }).parentId).toBeUndefined();
+    expect(commentSchema.parse({ body: "Merci !", parentId: " cm4_abc " }).parentId).toBe("cm4_abc");
+    for (const parentId of ["", "   ", "a".repeat(65), 42, null]) {
+      expect(commentSchema.safeParse({ body: "Merci !", parentId }).success, String(parentId)).toBe(false);
+    }
+  });
 });
 
 describe("commentCursorSchema", () => {

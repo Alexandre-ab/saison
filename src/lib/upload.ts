@@ -65,17 +65,11 @@ export type ImageValidationResult =
   | { ok: true; buffer: Buffer; ext: AllowedImageExt }
   | { ok: false; error: string };
 
-export async function validateUploadedImage(
-  file: File
-): Promise<ImageValidationResult> {
-  if (file.size === 0) {
+/** Contrôle le contenu réel (taille, octets magiques), sans se fier au type annoncé. */
+export function validateUploadedImageBytes(buffer: Buffer): ImageValidationResult {
+  if (buffer.length === 0) {
     return { ok: false, error: "La photo est requise." };
   }
-  if (file.size > MAX_IMAGE_BYTES) {
-    return { ok: false, error: "La photo ne doit pas dépasser 5 Mo." };
-  }
-
-  const buffer = Buffer.from(await file.arrayBuffer());
   if (buffer.length > MAX_IMAGE_BYTES) {
     return { ok: false, error: "La photo ne doit pas dépasser 5 Mo." };
   }
@@ -89,6 +83,19 @@ export async function validateUploadedImage(
   }
 
   return { ok: true, buffer, ext };
+}
+
+export async function validateUploadedImage(
+  file: File
+): Promise<ImageValidationResult> {
+  if (file.size === 0) {
+    return { ok: false, error: "La photo est requise." };
+  }
+  if (file.size > MAX_IMAGE_BYTES) {
+    return { ok: false, error: "La photo ne doit pas dépasser 5 Mo." };
+  }
+
+  return validateUploadedImageBytes(Buffer.from(await file.arrayBuffer()));
 }
 
 export async function saveUploadedImage(

@@ -32,7 +32,8 @@ export async function DELETE(
     where: { id, authorId: user.id },
   });
 
-  if (deleted.count === 1 && deal.imageUrl.startsWith("/api/uploads/")) {
+  // D1 compte aussi les votes, commentaires… supprimés en cascade : le total peut dépasser 1
+  if (deleted.count > 0 && deal.imageUrl.startsWith("/api/uploads/")) {
     const filename = deal.imageUrl.slice("/api/uploads/".length);
     await removeUploadedImage(filename);
   }

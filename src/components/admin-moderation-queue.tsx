@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { Check, ExternalLink, X } from "lucide-react";
 import { ReferencePrice } from "@/components/reference-price";
 import { formatPriceEur, getDealPricing, getSafeExternalUrl } from "@/lib/deals";
+import { getResizedImageSrc } from "@/lib/image-resize";
 import { cn } from "@/lib/utils";
 
 export interface ModerationDeal {
@@ -104,7 +105,7 @@ export function AdminModerationQueue({
                   className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/60"
                 >
                   <span className="relative h-16 w-14 shrink-0 overflow-hidden rounded-xl bg-surface-muted">
-                    <Image src={deal.imageUrl} alt="" fill sizes="56px" className="object-cover" />
+                    <Image src={getResizedImageSrc(deal.imageUrl, 480)} alt="" fill sizes="56px" className="object-cover" />
                   </span>
                   <span className="min-w-0">
                     <span className="block truncate text-[11px] font-medium uppercase tracking-wider text-muted">
