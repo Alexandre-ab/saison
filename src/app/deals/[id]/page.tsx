@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -24,16 +25,58 @@ import {
   getSafeExternalUrl,
   parseSizes,
 } from "@/lib/deals";
-import { getDealDetail } from "@/lib/deals-queries";
+import { getDealDetail, getDealForMetadata } from "@/lib/deals-queries";
+import {
+  buildDealJsonLd,
+  buildDealMetadataDescription,
+  buildDealMetadataTitle,
+  getSiteBaseUrl,
+  resolveAbsoluteUrl,
+  serializeJsonLd,
+} from "@/lib/seo";
 import { cn } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
-export default async function DealDetailPage({
-  params,
-}: {
+interface DealPageProps {
   params: Promise<{ id: string }>;
-}) {
+}
+
+export async function generateMetadata({ params }: DealPageProps): Promise<Metadata> {
+  const { id } = await params;
+  const [deal, baseUrl] = await Promise.all([getDealForMetadata(id), getSiteBaseUrl()]);
+
+  if (!deal) {
+    return { title: "Offre introuvable — Saison", robots: { index: false, follow: false } };
+  }
+  // En attente / rejetée : aucun détail de l'offre dans les métadonnées
+  if (deal.status !== "published") {
+    return { title: "Offre indisponible — Saison", robots: { index: false, follow: false } };
+  }
+
+  const title = buildDealMetadataTitle(deal);
+  const description = buildDealMetadataDescription(deal);
+  const url = `${baseUrl}/deals/${deal.id}`;
+  const imageUrl = resolveAbsoluteUrl(deal.imageUrl, baseUrl);
+
+  return {
+    title,
+    description,
+    alternates: { canonical: url },
+    openGraph: {
+      title,
+      description,
+      type: "website",
+      url,
+      siteName: "Saison",
+      locale: "fr_FR",
+      images: [{ url: imageUrl, alt: `${deal.brand} — ${deal.title}` }],
+    },
+    twitter: { card: "summary_large_image", title, description, images: [imageUrl] },
+  };
+}
+
+export default async function DealDetailPage({ params }: DealPageProps) {
   const { id } = await params;
   const [currentUser, adminUser] = await Promise.all([getCurrentUser(), getAdminUser()]);
   const result = await getDealDetail(id, currentUser?.id, Boolean(adminUser));
@@ -54,11 +97,18 @@ export default async function DealDetailPage({
   const safeShopUrl = getSafeExternalUrl(deal.shopUrl);
   const isOwner = currentUser?.id === deal.author.id;
   const isPublished = deal.status === "published";
+  const jsonLd = isPublished ? buildDealJsonLd(deal, await getSiteBaseUrl(), now) : null;
   // Hors publication, /go/[id] renvoie 404 : l'admin vérifie directement chez le marchand
   const ctaHref = (src: string) => (isPublished ? `/go/${deal.id}?src=${src}` : safeShopUrl ?? "#");
 
   return (
     <div className="space-y-10 pb-24 sm:space-y-12 lg:pb-0">
+      {jsonLd && (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
+        />
+      )}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
           href="/"

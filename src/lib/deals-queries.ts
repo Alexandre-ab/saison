@@ -102,6 +102,27 @@ export async function getHomeFeedDeals(
   };
 }
 
+/** Champs nécessaires aux métadonnées SEO, sans les commentaires ni les offres similaires. */
+export async function getDealForMetadata(id: string) {
+  const prisma = await getPrisma();
+  return prisma.deal.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      title: true,
+      brand: true,
+      category: true,
+      originalPriceCents: true,
+      promoPriceCents: true,
+      promoCode: true,
+      imageUrl: true,
+      expiresAt: true,
+      status: true,
+      shopUrl: true,
+    },
+  });
+}
+
 export async function getDealDetail(
   id: string,
   currentUserId?: string,

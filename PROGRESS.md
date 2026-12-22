@@ -94,6 +94,11 @@
   - **Signalements** : modèle `Report` (migration `migrations/0006_reports.sql`, appliquée en **local** uniquement), `POST /api/deals/[id]/report`, bouton « Signaler cette offre » (4 motifs), masquage automatique à 5 signalements, section « Signalements récents » dans `/admin`.
   - **Inscription neutre** : même réponse que l'e-mail soit libre ou déjà pris, et plus de connexion automatique après l'inscription.
   - Vérifié sur une copie locale (D1, R2 et bindings simulés) : tous les `429`, le parcours en attente → publication → 4ᵉ offre directe, le masquage au 5ᵉ signalement, et Turnstile avec les clés de test Cloudflare.
+- **ROADMAP V2 — Étape 4 : référencement des fiches** :
+  - `src/lib/seo.ts` : adresse du site (`AUTH_URL`, puis `NEXT_PUBLIC_SITE_URL`, puis l'adresse de production), titre « Marque Modèle à XX € (−YY %) — Saison », description, JSON-LD `Product` + `Offer` avec `<` échappé.
+  - `/deals/[id]` : `generateMetadata` (canonique, Open Graph, Twitter) et JSON-LD pour les offres publiées. Offre en attente, rejetée ou introuvable : titre neutre et `noindex`, sans détail.
+  - `/sitemap.xml` : accueil, 4 pages légales et offres publiées non expirées depuis plus de 30 jours (5 000 max). `/robots.txt` : bloque `/go/`, `/admin`, `/api/`, `/profile`. Les deux sont générés à chaque requête, car `AUTH_URL` n'existe pas au moment du build.
+  - Tests : `src/lib/seo.test.ts`. Vérifié avec `next build` + `next start` sur une copie de la D1 locale : `200` sur les deux fichiers, offres active, en attente, expirée depuis 40 jours et titre contenant `</script>`. **Pas encore vérifié sur la prod.**
 
 ## Reste à faire (post-V1 / évolutions possibles)
 - Définir `ADMIN_EMAILS` en secret/variable sur Cloudflare Workers pour accéder à `/admin` en prod.
@@ -105,6 +110,7 @@
 - Mettre à jour `/confidentialite` avant d'activer Turnstile : script tiers Cloudflare, IP transmise pour la vérification, signalements enregistrés.
 - Après ces migrations, secrets et déploiement : lancer `SAISON_URL=https://saison.saison-fr.workers.dev INGEST_SECRET=… npm run check:prod` **sans `dealId`** (le secret local du `.env` est utilisé si `INGEST_SECRET` n'est pas fourni).
 - **CPU de `scryptSync` à vérifier en prod** : le plan gratuit Workers limite chaque requête à 10 ms de CPU et un hachage en consomme environ 17 ms sur le Mac de dev. Lancer `npx wrangler tail saison`, faire une inscription puis une connexion, et chercher `exceededCpu` (erreur 1102) ; comparer avec le temps CPU affiché dans les métriques du Worker. En cas de dépassement : plan payant ou autre méthode de hachage.
+- Après déploiement : vérifier que `/robots.txt` et `/sitemap.xml` affichent la bonne adresse, puis déclarer le sitemap dans Google Search Console.
 - *(Optionnel)* Activer **R2 Object Storage** dans Cloudflare Dashboard + créer le bucket `saison-uploads` pour l'upload de nouvelles photos en prod.
 - **Étape B (fil)** : comparateur côte à côte, regroupement multi-marchands d'un même produit, signalement « expiré ».
 - **Étape C (fil)** : publication express d'un deal + branchement du 1er flux affilié (Awin / Effiliation).
@@ -120,6 +126,9 @@
 - **Une décision admin efface les signalements** de l'offre (`PATCH /api/admin/deals/[id]/status`) : sinon une offre republiée serait masquée à nouveau dès le signalement suivant. « Clore » republie simplement une offre déjà en ligne.
 
 ## Problèmes connus
+- `robots.txt` bloque `/api/`, donc aussi les photos envoyées par les membres (`/api/uploads/…`) : Google Images ne les indexera pas et certains réseaux sociaux peuvent ne pas afficher l'aperçu. Correctif possible : `allow: ["/", "/api/uploads/"]`.
+- Une offre introuvable ou non publiée répond `200` et non `404` (`loading.tsx` envoie le statut avant `notFound()`) ; le `noindex` évite son indexation.
+- Chaque vote modifie `Deal.updatedAt`, donc le `lastmod` du sitemap change sans que le contenu de l'offre ait changé.
 - Sans vérification d'e-mail, on peut encore deviner qu'un compte existe : s'inscrire avec l'adresse, puis essayer de se connecter avec le mot de passe choisi.
 - Les compteurs Cloudflare sont tenus par emplacement réseau, pas au niveau mondial. La limite par e-mail permet aussi à un tiers de bloquer brièvement la connexion d'un membre.
 - 5 comptes suffisent à masquer une offre jusqu'à la décision d'un admin. Après clôture, ces mêmes comptes peuvent la signaler à nouveau.

@@ -3,6 +3,8 @@ import type { D1Database, R2Bucket, RateLimit } from "@cloudflare/workers-types"
 declare global {
   interface CloudflareEnv {
     DB?: D1Database;
+    AUTH_URL?: string;
+    NEXT_PUBLIC_SITE_URL?: string;
     UPLOADS_BUCKET?: R2Bucket;
     AWIN_PUBLISHER_ID?: string;
     SKIMLINKS_PUBLISHER_ID?: string;
