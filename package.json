@@ -16,7 +16,8 @@
     "db:seed": "tsx prisma/seed.ts",
     "db:seed:d1": "wrangler d1 execute saison-db --local --file=prisma/d1-seed.sql -y",
     "db:studio": "prisma studio",
-    "feed:ingest": "tsx scripts/ingest-feed.ts"
+    "feed:ingest": "tsx scripts/ingest-feed.ts",
+    "check:prod": "tsx scripts/check-prod.ts"
   },
   "dependencies": {
     "@opennextjs/cloudflare": "^1.21.1",

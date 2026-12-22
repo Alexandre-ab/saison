@@ -82,12 +82,19 @@
   - `GET /api/deals` (mêmes filtres que l'accueil + `cursor`) et `FeedDealsList` : bouton « Voir plus », « X sur Y offres affichées », erreur avec « Réessayer ». Remplace `FeedPagination` ; `?page=` est désormais ignoré.
   - Vérifié sur SQLite et D1 local avec 130 offres : mêmes offres et même ordre que l'ancien tri en mémoire (hors ex æquo), sans doublon ni oubli, aucune erreur d'hydratation.
   - Tests automatisés : `computeHotScore`, curseur et filtres SQL, et parité d'ordre `queryFeedDealsPage` / `sortFeedDeals` sur 50 offres pour les 3 tris (`src/lib/feed-sql.test.ts`, base SQLite temporaire créée depuis `migrations/`).
+- **ROADMAP V2 — Étape 2 : script de vérification prod** :
+  - `npm run check:prod -- [dealId] [--url=https://…]` (`scripts/check-prod.ts`, `SAISON_URL` + `INGEST_SECRET`, `.env` chargé sans écraser l'environnement) : contrôle `GET /`, `GET /api/admin/feeds` (Bearer) et `GET /go/<id>` (302, `no-referrer`, `no-store`), 10 s max par requête, sortie `0` / `1`.
+  - Lecture seule : User-Agent « bot », donc aucun clic sortant compté. Le secret n'est jamais affiché.
+  - Logique pure et tests : `src/lib/check-prod.ts`, `src/lib/check-prod.test.ts`.
+  - Vérifié en local (D1 locale) : tout OK, secret absent ou faux, offre introuvable, serveur injoignable, délai dépassé, migration `0005` manquante. **Pas encore lancé sur la prod.**
 
 ## Reste à faire (post-V1 / évolutions possibles)
 - Définir `ADMIN_EMAILS` en secret/variable sur Cloudflare Workers pour accéder à `/admin` en prod.
 - Appliquer `migrations/0003_ingestion.sql` sur D1 distant (`wrangler d1 migrations apply saison-db --remote`) et définir le secret `INGEST_SECRET` (≥ 16 caractères) sur Cloudflare Workers.
 - Appliquer `migrations/0004_feed_sources.sql` sur D1 distant puis définir les secrets GitHub `SAISON_URL` et `INGEST_SECRET` pour activer la synchro toutes les 6 h.
 - Appliquer `migrations/0005_hot_score.sql` sur D1 distant **avant** de déployer l'étape 1 (sinon l'accueil échoue), puis lancer une fois `POST /api/admin/recompute-hot-score`.
+- Après ces migrations, secrets et déploiement : lancer `SAISON_URL=https://saison.saison-fr.workers.dev INGEST_SECRET=… npm run check:prod` **sans `dealId`** (le secret local du `.env` est utilisé si `INGEST_SECRET` n'est pas fourni).
+- **CPU de `scryptSync` à vérifier en prod** : le plan gratuit Workers limite chaque requête à 10 ms de CPU et un hachage en consomme environ 17 ms sur le Mac de dev. Lancer `npx wrangler tail saison`, faire une inscription puis une connexion, et chercher `exceededCpu` (erreur 1102) ; comparer avec le temps CPU affiché dans les métriques du Worker. En cas de dépassement : plan payant ou autre méthode de hachage.
 - *(Optionnel)* Activer **R2 Object Storage** dans Cloudflare Dashboard + créer le bucket `saison-uploads` pour l'upload de nouvelles photos en prod.
 - **Étape B (fil)** : comparateur côte à côte, regroupement multi-marchands d'un même produit, signalement « expiré ».
 - **Étape C (fil)** : publication express d'un deal + branchement du 1er flux affilié (Awin / Effiliation).
@@ -101,6 +108,7 @@
 - **1re page rendue par le serveur**, suite chargée côté client : l'ordre affiché ne bouge pas après un vote une fois « Voir plus » utilisé ; changer de filtre, de tri ou de vue repart de la 1re page.
 
 ## Problèmes connus
+- `check:prod` avec un `dealId` peut afficher « Tout est OK » alors que le fil est cassé : `GET /` répond `200` même si sa requête SQL échoue (`loading.tsx` envoie le statut avant l'erreur). Sans `dealId`, `GET /api/deals` répond `500` et le script affiche `KO`.
 - Recherche : `LIKE` SQLite ne reconnaît pas les accents (« ecru » ne trouve plus « Écru ») et n'ignore la casse que pour l'ASCII. Le filtre marque exige l'orthographe exacte. Recherche tronquée à 48 octets (limite D1 des motifs `LIKE`).
 - Le recalcul de `hotScore` coûte au plus 8 requêtes D1 par tranche de 200 offres publiées : le plafond de 50 requêtes par appel du plan gratuit Cloudflare serait atteint vers 1 200 offres.
 - Si la dernière offre affichée change de rang ou est supprimée avant « Voir plus », quelques offres peuvent être sautées jusqu'au prochain rechargement.
