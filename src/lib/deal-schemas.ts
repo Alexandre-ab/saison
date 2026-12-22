@@ -21,6 +21,21 @@ const priceField = z
   .min(0.01, "Le prix doit être d'au moins 0,01 €.")
   .max(50000, "Le prix semble trop élevé.");
 
+/** Champ facultatif : absent ou vide → `null`. */
+const lowestPrice30dField = z.preprocess(
+  (value) => {
+    if (value === undefined || value === null) return null;
+    if (typeof value !== "string") return value;
+    const raw = value.trim().replace(",", ".");
+    return raw === "" ? null : Number(raw);
+  },
+  z
+    .number({ error: "Prix le plus bas sur 30 jours invalide." })
+    .min(0.01, "Le prix le plus bas sur 30 jours doit être d'au moins 0,01 €.")
+    .max(100000, "Le prix le plus bas sur 30 jours semble trop élevé.")
+    .nullable()
+);
+
 export const createDealSchema = z
   .object({
     title: z
@@ -40,6 +55,7 @@ export const createDealSchema = z
       .min(1, "Sélectionne au moins une taille disponible."),
     originalPrice: priceField,
     promoPrice: priceField,
+    lowestPrice30d: lowestPrice30dField.optional(),
     shopUrl: z
       .string()
       .trim()
@@ -108,6 +124,8 @@ export const createDealSchema = z
     sizes: Array.from(new Set(data.sizes)),
     originalPriceCents: parsePriceToCents(data.originalPrice),
     promoPriceCents: parsePriceToCents(data.promoPrice),
+    lowestPrice30dCents:
+      data.lowestPrice30d == null ? null : parsePriceToCents(data.lowestPrice30d),
     shopUrl: data.shopUrl,
     promoCode: data.promoCode,
     expiresAt: data.expiresAt ? parseExpirationInput(data.expiresAt) : null,

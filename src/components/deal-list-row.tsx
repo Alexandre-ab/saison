@@ -6,11 +6,12 @@ import { ExpirationBadge } from "@/components/expiration-badge";
 import { FavoriteButton } from "@/components/favorite-button";
 import { InlinePromoCopy } from "@/components/inline-promo-copy";
 import { InlineVoteControls } from "@/components/inline-vote-controls";
+import { ReferencePrice } from "@/components/reference-price";
 import { Badge } from "@/components/ui/badge";
 import {
-  calculateDiscountPercent,
   formatPriceEur,
   getCategoryLabel,
+  getDealPricing,
   getExpirationInfo,
   getMerchantDisplayName,
   getSafeExternalUrl,
@@ -38,11 +39,7 @@ export function DealListRow({
   initialUserVote,
   callbackUrl,
 }: DealListRowProps) {
-  const discount = calculateDiscountPercent(
-    deal.originalPriceCents,
-    deal.promoPriceCents
-  );
-  const savingsCents = deal.originalPriceCents - deal.promoPriceCents;
+  const pricing = getDealPricing(deal);
   const expiration = getExpirationInfo(deal.expiresAt, now);
   const merchant = getMerchantDisplayName(deal.shopUrl);
   const safeShopUrl = getSafeExternalUrl(deal.shopUrl);
@@ -65,12 +62,12 @@ export function DealListRow({
           sizes="(max-width: 640px) 96px, 128px"
           className={cn("object-cover", expiration.isExpired && "opacity-55 grayscale")}
         />
-        {(expiration.isExpired || discount > 0) && (
+        {(expiration.isExpired || pricing.discountPercent > 0) && (
           <Badge
             variant={expiration.isExpired ? "expired" : "discount"}
             className="absolute left-1.5 top-1.5 px-2 text-[11px]"
           >
-            {expiration.isExpired ? "Expiré" : `-${discount}%`}
+            {expiration.isExpired ? "Expiré" : `-${pricing.discountPercent}%`}
           </Badge>
         )}
       </Link>
@@ -130,11 +127,11 @@ export function DealListRow({
             <p className="text-lg font-bold leading-tight tracking-tight text-foreground sm:text-xl">
               {formatPriceEur(deal.promoPriceCents)}
             </p>
-            {savingsCents > 0 && (
+            {pricing.savingsCents > 0 && (
               <p className="text-[11px] text-muted sm:text-xs">
-                <span className="line-through">{formatPriceEur(deal.originalPriceCents)}</span>
+                <ReferencePrice pricing={pricing} />
                 <span className="ml-1.5 font-medium text-hot">
-                  −{formatPriceEur(savingsCents)}
+                  −{formatPriceEur(pricing.savingsCents)}
                 </span>
               </p>
             )}

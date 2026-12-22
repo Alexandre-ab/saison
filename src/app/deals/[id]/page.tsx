@@ -9,6 +9,7 @@ import { DealCard } from "@/components/deal-card";
 import { DeleteDealButton } from "@/components/delete-deal-button";
 import { ExpirationBadge } from "@/components/expiration-badge";
 import { FavoriteButton } from "@/components/favorite-button";
+import { ReferencePrice } from "@/components/reference-price";
 import { ReportDealButton } from "@/components/report-deal-button";
 import { TemperatureOrb } from "@/components/temperature-orb";
 import { VoteControls } from "@/components/vote-controls";
@@ -17,10 +18,10 @@ import { buttonVariants } from "@/components/ui/button";
 import { getAdminUser } from "@/lib/admin";
 import { getCurrentUser } from "@/lib/auth-helpers";
 import {
-  calculateDiscountPercent,
   formatPriceEur,
   formatShortDate,
   getCategoryLabel,
+  getDealPricing,
   getExpirationInfo,
   getSafeExternalUrl,
   parseSizes,
@@ -97,11 +98,7 @@ export default async function DealDetailPage({ params }: DealPageProps) {
     favoriteIds,
     now,
   } = result;
-  const discount = calculateDiscountPercent(
-    deal.originalPriceCents,
-    deal.promoPriceCents
-  );
-  const savingsCents = Math.max(0, deal.originalPriceCents - deal.promoPriceCents);
+  const pricing = getDealPricing(deal);
   const expiration = getExpirationInfo(deal.expiresAt, now);
   const sizes = parseSizes(deal.sizes);
   const safeShopUrl = getSafeExternalUrl(deal.shopUrl);
@@ -169,8 +166,8 @@ export default async function DealDetailPage({ params }: DealPageProps) {
             <div className="absolute inset-x-4 top-4 flex items-center justify-between gap-2">
               {expiration.isExpired ? (
                 <Badge variant="expired">Offre expirée</Badge>
-              ) : discount > 0 ? (
-                <Badge variant="discount">-{discount}%</Badge>
+              ) : pricing.discountPercent > 0 ? (
+                <Badge variant="discount">-{pricing.discountPercent}%</Badge>
               ) : (
                 <span />
               )}
@@ -213,20 +210,23 @@ export default async function DealDetailPage({ params }: DealPageProps) {
             {/* Bloc prix comparateur + votes */}
             <div className="space-y-4 border-y border-border/80 py-5">
               <div className="space-y-1">
-                <div className="flex items-baseline gap-3">
-                  <span className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
-                    {formatPriceEur(deal.promoPriceCents)}
-                  </span>
-                  {deal.originalPriceCents > deal.promoPriceCents && (
-                    <span className="text-base text-muted line-through">
-                      {formatPriceEur(deal.originalPriceCents)}
-                    </span>
-                  )}
-                </div>
+                <p className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
+                  {formatPriceEur(deal.promoPriceCents)}
+                </p>
 
-                {savingsCents > 0 && !expiration.isExpired && (
+                {pricing.savingsCents > 0 && (
+                  <p className="text-xs text-muted">
+                    {pricing.referenceLabel} :{" "}
+                    <span className="text-sm line-through">
+                      {formatPriceEur(pricing.referencePriceCents)}
+                    </span>
+                  </p>
+                )}
+
+                {pricing.savingsCents > 0 && !expiration.isExpired && (
                   <p className="text-xs font-medium text-hot">
-                    Économie estimée : {formatPriceEur(savingsCents)} (-{discount}%)
+                    Économie estimée : {formatPriceEur(pricing.savingsCents)} (-
+                    {pricing.discountPercent}%)
                   </p>
                 )}
               </div>
@@ -361,14 +361,10 @@ export default async function DealDetailPage({ params }: DealPageProps) {
                 <span className="text-lg font-bold tracking-tight text-foreground">
                   {formatPriceEur(deal.promoPriceCents)}
                 </span>
-                {deal.originalPriceCents > deal.promoPriceCents && (
-                  <span className="text-xs text-muted line-through">
-                    {formatPriceEur(deal.originalPriceCents)}
-                  </span>
-                )}
+                <ReferencePrice pricing={pricing} className="text-xs" />
               </div>
-              {discount > 0 && !expiration.isExpired && (
-                <p className="text-[11px] font-medium text-hot">-{discount}%</p>
+              {pricing.discountPercent > 0 && !expiration.isExpired && (
+                <p className="text-[11px] font-medium text-hot">-{pricing.discountPercent}%</p>
               )}
             </div>
 

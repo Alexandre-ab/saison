@@ -51,6 +51,37 @@ export function calculateDiscountPercent(
   return Math.min(99, Math.max(1, discount));
 }
 
+export interface DealPricing {
+  referencePriceCents: number;
+  referenceKind: "lowest30d" | "merchant";
+  referenceLabel: string;
+  discountPercent: number;
+  savingsCents: number;
+}
+
+/** Prix de référence (prix barré) et remise : le prix le plus bas sur 30 jours prime s'il est renseigné. */
+export function getDealPricing({
+  originalPriceCents,
+  promoPriceCents,
+  lowestPrice30dCents,
+}: {
+  originalPriceCents: number;
+  promoPriceCents: number;
+  lowestPrice30dCents: number | null;
+}): DealPricing {
+  const hasLowest30d = lowestPrice30dCents != null && lowestPrice30dCents > 0;
+  const referencePriceCents = hasLowest30d ? lowestPrice30dCents : originalPriceCents;
+  return {
+    referencePriceCents,
+    referenceKind: hasLowest30d ? "lowest30d" : "merchant",
+    referenceLabel: hasLowest30d
+      ? "Prix le plus bas sur 30 jours"
+      : "Prix de référence annoncé par le marchand",
+    discountPercent: calculateDiscountPercent(referencePriceCents, promoPriceCents),
+    savingsCents: Math.max(0, referencePriceCents - promoPriceCents),
+  };
+}
+
 export function formatPriceEur(priceCents: number): string {
   const amount = priceCents / 100;
   const hasCents = priceCents % 100 !== 0;

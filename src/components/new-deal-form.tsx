@@ -11,10 +11,16 @@ import { Input } from "@/components/ui/input";
 import {
   CATEGORIES,
   SIZES_BY_CATEGORY,
-  calculateDiscountPercent,
+  getDealPricing,
   type CategoryValue,
 } from "@/lib/deals";
 import { cn, focusOnMount } from "@/lib/utils";
+
+/** Saisie en euros → centimes, `null` si vide ou invalide. */
+function toCents(raw: string): number | null {
+  const cents = Math.round(Number(raw.replace(",", ".")) * 100);
+  return Number.isFinite(cents) && cents > 0 ? cents : null;
+}
 
 export function NewDealForm() {
   const router = useRouter();
@@ -25,6 +31,7 @@ export function NewDealForm() {
   const [selectedSizes, setSelectedSizes] = useState<string[]>([]);
   const [originalPrice, setOriginalPrice] = useState("");
   const [promoPrice, setPromoPrice] = useState("");
+  const [lowestPrice30d, setLowestPrice30d] = useState("");
   const [shopUrl, setShopUrl] = useState("");
   const [promoCode, setPromoCode] = useState("");
   const [expiresAt, setExpiresAt] = useState("");
@@ -44,15 +51,18 @@ export function NewDealForm() {
     };
   }, [previewUrl]);
 
-  const origNum = Number(originalPrice.replace(",", "."));
-  const promoNum = Number(promoPrice.replace(",", "."));
+  const originalPriceCents = toCents(originalPrice);
+  const promoPriceCents = toCents(promoPrice);
+  const lowestPrice30dCents = toCents(lowestPrice30d);
   const liveDiscount =
-    Number.isFinite(origNum) &&
-    Number.isFinite(promoNum) &&
-    origNum > 0 &&
-    promoNum > 0
-      ? calculateDiscountPercent(Math.round(origNum * 100), Math.round(promoNum * 100))
+    originalPriceCents && promoPriceCents
+      ? getDealPricing({ originalPriceCents, promoPriceCents, lowestPrice30dCents })
+          .discountPercent
       : 0;
+  const lowestCancelsDiscount =
+    lowestPrice30dCents !== null &&
+    promoPriceCents !== null &&
+    lowestPrice30dCents <= promoPriceCents;
 
   function handleCategoryChange(nextCategory: CategoryValue) {
     setCategory(nextCategory);
@@ -117,6 +127,7 @@ export function NewDealForm() {
       }
       formData.set("originalPrice", originalPrice);
       formData.set("promoPrice", promoPrice);
+      if (lowestPrice30d.trim()) formData.set("lowestPrice30d", lowestPrice30d.trim());
       formData.set("shopUrl", shopUrl);
       if (promoCode.trim()) formData.set("promoCode", promoCode.trim());
       if (expiresAt) formData.set("expiresAt", expiresAt);
@@ -381,6 +392,31 @@ export function NewDealForm() {
               value={promoPrice}
               onChange={(e) => setPromoPrice(e.target.value)}
             />
+          </div>
+
+          <div className="col-span-2 space-y-1.5">
+            <label htmlFor="lowestPrice30d" className="text-xs font-medium">
+              Prix le plus bas sur 30 jours (€){" "}
+              <span className="text-muted">(optionnel)</span>
+            </label>
+            <Input
+              id="lowestPrice30d"
+              type="number"
+              inputMode="decimal"
+              step="0.01"
+              min="0.01"
+              max="100000"
+              placeholder="129"
+              value={lowestPrice30d}
+              onChange={(e) => setLowestPrice30d(e.target.value)}
+              aria-describedby="lowestPrice30d-help"
+              className="text-base sm:text-sm"
+            />
+            <p id="lowestPrice30d-help" aria-live="polite" className="text-xs text-muted">
+              {lowestCancelsDiscount
+                ? "Le prix promo n'est pas inférieur à ce prix : aucune remise ne sera affichée."
+                : "Souvent indiqué par la boutique près du prix barré. Si tu le renseignes, la remise est calculée sur ce prix. Sinon, laisse vide."}
+            </p>
           </div>
         </div>
 

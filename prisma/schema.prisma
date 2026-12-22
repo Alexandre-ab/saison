@@ -23,25 +23,26 @@ model User {
 }
 
 model Deal {
-  id                 String    @id @default(cuid())
-  title              String
-  brand              String
-  category           String
-  language           String    @default("fr")
-  sizes              String    @default("[]")
-  originalPriceCents Int
-  promoPriceCents    Int
-  shopUrl            String
-  promoCode          String?
-  imageUrl           String
-  expiresAt          DateTime?
-  temperature        Int       @default(0)
-  hotScore           Float     @default(0)
-  status             String    @default("published")
-  source             String    @default("community")
-  externalId         String?   @unique
-  createdAt          DateTime  @default(now())
-  updatedAt          DateTime  @updatedAt
+  id                  String    @id @default(cuid())
+  title               String
+  brand               String
+  category            String
+  language            String    @default("fr")
+  sizes               String    @default("[]")
+  originalPriceCents  Int
+  promoPriceCents     Int
+  lowestPrice30dCents Int?
+  shopUrl             String
+  promoCode           String?
+  imageUrl            String
+  expiresAt           DateTime?
+  temperature         Int       @default(0)
+  hotScore            Float     @default(0)
+  status              String    @default("published")
+  source              String    @default("community")
+  externalId          String?   @unique
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
 
   authorId  String
   author    User            @relation(fields: [authorId], references: [id], onDelete: Cascade)

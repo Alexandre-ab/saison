@@ -29,6 +29,7 @@ const deal: SeoDeal = {
   category: "sneakers",
   originalPriceCents: 15000,
   promoPriceCents: 8990,
+  lowestPrice30dCents: null,
   promoCode: "SAISON20",
   imageUrl: "/deals/sneaker.jpg",
   shopUrl: "https://www.zalando.fr/air-max",
@@ -97,6 +98,15 @@ describe("buildDealMetadataTitle", () => {
     );
   });
 
+  it("calcule la remise sur le prix le plus bas sur 30 jours s'il est renseigné", () => {
+    expect(plain(buildDealMetadataTitle({ ...deal, lowestPrice30dCents: 12000 }))).toBe(
+      "Nike Air Max 90 à 89,90 € (−25 %) — Saison"
+    );
+    expect(plain(buildDealMetadataTitle({ ...deal, lowestPrice30dCents: 8990 }))).toBe(
+      "Nike Air Max 90 à 89,90 € — Saison"
+    );
+  });
+
   it("ne répète pas une marque déjà en tête du titre", () => {
     expect(plain(buildDealMetadataTitle({ ...deal, title: "NIKE Air Max 90" }))).toBe(
       "NIKE Air Max 90 à 89,90 € (−40 %) — Saison"
@@ -115,6 +125,12 @@ describe("buildDealMetadataDescription", () => {
     expect(plain(buildDealMetadataDescription(deal, NOW))).toBe(
       "Sneakers à 89,90 € au lieu de 150 € chez zalando.fr. Code promo : SAISON20. Bon plan partagé par la communauté Saison."
     );
+  });
+
+  it("cite le prix le plus bas sur 30 jours à la place du prix marchand", () => {
+    const text = plain(buildDealMetadataDescription({ ...deal, lowestPrice30dCents: 12000 }, NOW));
+    expect(text).toContain("à 89,90 € au lieu de 120 € chez");
+    expect(text).not.toContain("150 €");
   });
 
   it("omet prix barré, boutique et code absents", () => {

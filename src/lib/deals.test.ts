@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   calculateDiscountPercent,
   formatPriceEur,
+  getDealPricing,
   getExpirationInfo,
   getMerchantDisplayName,
   getSafeExternalUrl,
@@ -21,6 +22,41 @@ describe("calculateDiscountPercent", () => {
     expect(calculateDiscountPercent(10000, 10000)).toBe(0);
     expect(calculateDiscountPercent(10000, 12000)).toBe(0);
     expect(calculateDiscountPercent(0, 5000)).toBe(0);
+  });
+});
+
+describe("getDealPricing", () => {
+  const base = { originalPriceCents: 20000, promoPriceCents: 9000 };
+  const merchant = {
+    referencePriceCents: 20000,
+    referenceKind: "merchant",
+    referenceLabel: "Prix de référence annoncé par le marchand",
+    discountPercent: 55,
+    savingsCents: 11000,
+  };
+
+  it("utilise le prix du marchand sans prix le plus bas sur 30 jours", () => {
+    expect(getDealPricing({ ...base, lowestPrice30dCents: null })).toEqual(merchant);
+    expect(getDealPricing({ ...base, lowestPrice30dCents: 0 })).toEqual(merchant);
+  });
+
+  it("donne la priorité au prix le plus bas sur 30 jours", () => {
+    expect(getDealPricing({ ...base, lowestPrice30dCents: 12000 })).toEqual({
+      referencePriceCents: 12000,
+      referenceKind: "lowest30d",
+      referenceLabel: "Prix le plus bas sur 30 jours",
+      discountPercent: 25,
+      savingsCents: 3000,
+    });
+  });
+
+  it("n'annonce aucune remise si le prix le plus bas est inférieur ou égal au prix promo", () => {
+    for (const lowestPrice30dCents of [9000, 8000]) {
+      expect(getDealPricing({ ...base, lowestPrice30dCents })).toMatchObject({
+        discountPercent: 0,
+        savingsCents: 0,
+      });
+    }
   });
 });
 

@@ -1,17 +1,24 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { LegalPage } from "@/components/legal-page";
+import { LEGAL_INFO } from "@/lib/legal-info";
 
 export const metadata: Metadata = {
   title: "Confidentialité & Cookies — Saison",
   description: "Politique de protection des données personnelles et cookies de Saison.",
 };
 
+/** Même condition que `TurnstileWidget` : sans clé de site, rien n'est chargé. */
+const isTurnstileEnabled = Boolean(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY);
+
 export default function ConfidentialitePage() {
+  const contactEmail = LEGAL_INFO.contactEmail.trim();
+
   return (
     <LegalPage
       title="Confidentialité & Cookies"
       subtitle="Saison collecte le strict minimum pour faire fonctionner votre compte et ne dépose aucun cookie publicitaire tiers."
-      updatedAt="18 décembre 2026"
+      updatedAt="22 décembre 2026"
     >
       <section>
         <h2>1. Données collectées</h2>
@@ -19,11 +26,11 @@ export default function ConfidentialitePage() {
           <li>
             <strong>Compte membre</strong> : pseudo, adresse e-mail et mot de
             passe haché (algorithme <code>scrypt</code> avec sel unique — jamais
-            stocké en clair).
+            stocké en clair), ainsi que vos tailles si vous les enregistrez.
           </li>
           <li>
             <strong>Activité communautaire</strong> : bons plans publiés, votes,
-            commentaires et favoris.
+            commentaires, favoris et signalements.
           </li>
           <li>
             <strong>Mesure des clics sortants</strong> : compteur anonyme par
@@ -44,6 +51,23 @@ export default function ConfidentialitePage() {
           déposés qu&apos;après redirection sur le domaine du réseau ou du
           marchand.
         </p>
+        {isTurnstileEnabled && (
+          <p className="mt-3">
+            <strong>Vérification anti-robot</strong> : l&apos;inscription et la
+            publication d&apos;une offre chargent Cloudflare Turnstile. Cloudflare
+            reçoit alors votre adresse IP et des données techniques de votre
+            navigateur, uniquement pour bloquer les robots (
+            <a
+              href="https://www.cloudflare.com/turnstile-privacy-policy/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline underline-offset-2"
+            >
+              politique de confidentialité de Turnstile
+            </a>
+            ).
+          </p>
+        )}
       </section>
 
       <section>
@@ -52,7 +76,23 @@ export default function ConfidentialitePage() {
           Vos données de compte sont conservées tant que votre compte reste
           actif. Conformément au RGPD, vous disposez d&apos;un droit
           d&apos;accès, de rectification, de portabilité et de suppression de
-          vos données en écrivant au contact indiqué dans les mentions légales.
+          vos données en écrivant{" "}
+          {contactEmail ? (
+            <>
+              à{" "}
+              <a href={`mailto:${contactEmail}`} className="break-all underline underline-offset-2">
+                {contactEmail}
+              </a>
+            </>
+          ) : (
+            <>
+              au contact indiqué dans les{" "}
+              <Link href="/mentions-legales" className="underline underline-offset-2">
+                mentions légales
+              </Link>
+            </>
+          )}
+          .
         </p>
       </section>
     </LegalPage>

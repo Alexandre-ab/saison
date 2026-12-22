@@ -137,6 +137,7 @@ const fixtures = Array.from({ length: DEAL_COUNT }, (_, i) => {
     sizes: JSON.stringify(i % 2 === 0 ? ["41", "42"] : ["42.5", "142"]),
     originalPriceCents: 20000,
     promoPriceCents: 10000 + i,
+    lowestPrice30dCents: i % 2 === 0 ? 15000 + i : null,
     shopUrl: "https://example.com/offre",
     imageUrl: "/deals/test.webp",
     temperature,
@@ -220,6 +221,16 @@ describe("queryFeedDealsPage sur une vraie base SQLite", () => {
       ...Array(14).fill("sans date"),
       ...Array(12).fill("expirée"),
     ]);
+  });
+
+  it("renvoie le prix le plus bas sur 30 jours, renseigné ou non", async () => {
+    const { deals } = await queryFeedDealsPage(db.prisma, makeFilters());
+    const expected = new Map(fixtures.map((deal) => [deal.id, deal.lowestPrice30dCents]));
+    expect(deals.map((deal) => deal.lowestPrice30dCents)).toEqual(
+      deals.map((deal) => expected.get(deal.id))
+    );
+    expect(deals.some((deal) => deal.lowestPrice30dCents === null)).toBe(true);
+    expect(deals.some((deal) => deal.lowestPrice30dCents !== null)).toBe(true);
   });
 
   it("filtre sur la taille exacte : « 42 » ne ramène ni « 42.5 » ni « 142 »", async () => {

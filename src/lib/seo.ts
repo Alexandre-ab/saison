@@ -1,8 +1,8 @@
 import { getCloudflareEnv } from "@/lib/cloudflare";
 import {
-  calculateDiscountPercent,
   formatPriceEur,
   getCategoryLabel,
+  getDealPricing,
   getExpirationInfo,
   getMerchantDisplayName,
 } from "@/lib/deals";
@@ -16,6 +16,7 @@ export interface SeoDeal {
   category: string;
   originalPriceCents: number;
   promoPriceCents: number;
+  lowestPrice30dCents: number | null;
   promoCode: string | null;
   imageUrl: string;
   shopUrl: string;
@@ -59,10 +60,13 @@ function getProductLabel(deal: Pick<SeoDeal, "brand" | "title">): string {
 }
 
 export function buildDealMetadataTitle(
-  deal: Pick<SeoDeal, "brand" | "title" | "originalPriceCents" | "promoPriceCents">
+  deal: Pick<
+    SeoDeal,
+    "brand" | "title" | "originalPriceCents" | "promoPriceCents" | "lowestPrice30dCents"
+  >
 ): string {
-  const discount = calculateDiscountPercent(deal.originalPriceCents, deal.promoPriceCents);
-  const suffix = discount > 0 ? ` (−${discount} %)` : "";
+  const { discountPercent } = getDealPricing(deal);
+  const suffix = discountPercent > 0 ? ` (−${discountPercent} %)` : "";
   return `${getProductLabel(deal)} à ${formatPriceEur(deal.promoPriceCents)}${suffix} — Saison`;
 }
 
@@ -72,10 +76,11 @@ export function buildDealMetadataDescription(
 ): string {
   const { isExpired } = getExpirationInfo(deal.expiresAt, now);
   const merchant = getMerchantDisplayName(deal.shopUrl);
+  const { referencePriceCents, savingsCents } = getDealPricing(deal);
 
   let offer = `${getCategoryLabel(deal.category)} à ${formatPriceEur(deal.promoPriceCents)}`;
-  if (deal.originalPriceCents > deal.promoPriceCents) {
-    offer += ` au lieu de ${formatPriceEur(deal.originalPriceCents)}`;
+  if (savingsCents > 0) {
+    offer += ` au lieu de ${formatPriceEur(referencePriceCents)}`;
   }
   if (merchant) offer += ` chez ${merchant}`;
 

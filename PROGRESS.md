@@ -105,6 +105,13 @@
   - **Votes** : `applyVote` (`src/lib/vote-db.ts`) regroupe vote et température dans une transaction pour les 3 cas ; conflit → `409`.
   - **Commentaires paginés** : 50 par page, `GET /api/deals/[id]/comments?cursor=`, total affiché et « Voir plus de commentaires ».
   - Tests : `user-sizes.test.ts`, `vote-db.test.ts` (conflits sur base SQLite temporaire, helper `src/lib/test-db.ts`), compléments pour le fil, les signalements et le curseur. Vérifié sur une copie de la D1 locale (API, votes simultanés) et dans Chrome à 375 px. **Pas encore vérifié sur la prod.**
+- **ROADMAP V2 — Étape 6 : conformité (fin de la phase 1)** :
+  - **Prix de référence** : `Deal.lowestPrice30dCents` facultatif (migration `migrations/0008_lowest_price_30d.sql`, appliquée en **local** uniquement). `getDealPricing` (`src/lib/deals.ts`) calcule prix barré, remise et économie : le prix le plus bas sur 30 jours prime, sinon le prix annoncé par le marchand. Utilisé sur les cartes, la liste, la fiche, le SEO et `/admin`.
+  - Champ « Prix le plus bas sur 30 jours (€) » dans `/deals/new`, validé par Zod (0,01 à 100 000 €, vide → `null`). La fiche nomme le prix barré ; ailleurs, `ReferencePrice` le précise en infobulle et aux lecteurs d'écran.
+  - **`/transparence`** : critères exacts de chaque tri, aucune mise en avant payante, affiliation (article L.111-7 du Code de la consommation), calcul des réductions. Lien déjà présent dans le pied de page et sous « Voir le deal ».
+  - **`/mentions-legales`** : tout vient de `src/lib/legal-info.ts`. Champs de l'éditeur vides (« À compléter… ») ; l'ancien contact inventé et la mention « à titre personnel » sont retirés. Référence corrigée : article 1-1 de la LCEN (l'article 6 ne traite plus de l'éditeur depuis la loi SREN de 2024).
+  - **`/confidentialite`** : contact de l'éditeur, tailles et signalements ajoutés aux données collectées, paragraphe Turnstile affiché seulement si `NEXT_PUBLIC_TURNSTILE_SITE_KEY` est défini au build.
+  - Tests : `legal-info.test.ts`, compléments pour `deals`, `deal-schemas`, `feed-sql` et `seo`. Parcours de publication vérifié sur une copie locale (D1 et R2 simulés). **Pas encore vérifié sur la prod.**
 
 ## Reste à faire (post-V1 / évolutions possibles)
 - Définir `ADMIN_EMAILS` en secret/variable sur Cloudflare Workers pour accéder à `/admin` en prod.
@@ -113,8 +120,10 @@
 - Appliquer `migrations/0005_hot_score.sql` sur D1 distant **avant** de déployer l'étape 1 (sinon l'accueil échoue), puis lancer une fois `POST /api/admin/recompute-hot-score`.
 - Appliquer `migrations/0006_reports.sql` sur D1 distant **avant** de déployer l'étape 3 (sinon `/admin`, la modération et les signalements échouent).
 - Appliquer `migrations/0007_user_sizes.sql` sur D1 distant **avant** de déployer l'étape 5 (sinon l'inscription, `/profile` et l'accueil des membres connectés échouent).
+- Appliquer `migrations/0008_lowest_price_30d.sql` sur D1 distant **avant** de déployer l'étape 6 (sinon l'accueil, les fiches, `/profile`, `/admin` et la publication échouent).
+- **Avant déploiement public : remplir `src/lib/legal-info.ts`** (nom, statut, SIRET, adresse, e-mail, directeur de la publication), à faire par le propriétaire. Tant que c'est vide, `/mentions-legales` affiche « À compléter dans src/lib/legal-info.ts ».
+- Mentions légales : la LCEN demande aussi le **téléphone** de l'éditeur et celui de l'hébergeur ; aucun champ n'existe encore. À confirmer sur Légifrance.
 - Créer un widget Turnstile, puis définir **les deux clés ensemble** : `NEXT_PUBLIC_TURNSTILE_SITE_KEY` au moment du build et le secret `TURNSTILE_SECRET_KEY` sur le Worker. Avec le secret seul, toute inscription et toute publication seraient refusées.
-- Mettre à jour `/confidentialite` avant d'activer Turnstile : script tiers Cloudflare, IP transmise pour la vérification, signalements enregistrés.
 - Après ces migrations, secrets et déploiement : lancer `SAISON_URL=https://saison.saison-fr.workers.dev INGEST_SECRET=… npm run check:prod` **sans `dealId`** (le secret local du `.env` est utilisé si `INGEST_SECRET` n'est pas fourni).
 - **CPU de `scryptSync` à vérifier en prod** : le plan gratuit Workers limite chaque requête à 10 ms de CPU et un hachage en consomme environ 17 ms sur le Mac de dev. Lancer `npx wrangler tail saison`, faire une inscription puis une connexion, et chercher `exceededCpu` (erreur 1102) ; comparer avec le temps CPU affiché dans les métriques du Worker. En cas de dépassement : plan payant ou autre méthode de hachage.
 - Après déploiement : vérifier que `/robots.txt` et `/sitemap.xml` affichent la bonne adresse, puis déclarer le sitemap dans Google Search Console.
@@ -134,6 +143,8 @@
 - **Vote écrit avant la température** dans `applyVote` : l'adaptateur Prisma pour D1 ignore les transactions (`rollback()` sans effet, vérifié en local). Un conflit arrête donc la suite avant de toucher à l'offre ; sur SQLite, le rollback est complet.
 
 ## Problèmes connus
+- Le prix le plus bas sur 30 jours est déclaré par le membre, sans contrôle : une valeur supérieure au prix initial est acceptée et gonfle la remise affichée. À surveiller en modération ; correctif possible : la refuser dans `createDealSchema`.
+- Les flux importés ne renseignent pas `lowestPrice30dCents` : leur remise reste calculée sur le prix annoncé par le marchand.
 - Sur D1, si la mise à jour de l'offre échoue juste après l'écriture du vote (panne, délai dépassé), le vote reste enregistré sans que la température change. Une vraie atomicité demanderait `env.DB.batch()`.
 - 3 comptes suffisent à marquer une offre comme expirée, et `/admin` ne permet pas de rétablir la date : « Clore » efface les signalements mais l'offre reste expirée.
 - « Ma taille » masque les accessoires (« Taille unique ») si le membre n'a pas coché cette taille ; l'état vide propose « Voir toutes les tailles ».

@@ -5,7 +5,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Check, ExternalLink, X } from "lucide-react";
-import { calculateDiscountPercent, formatPriceEur, getSafeExternalUrl } from "@/lib/deals";
+import { ReferencePrice } from "@/components/reference-price";
+import { formatPriceEur, getDealPricing, getSafeExternalUrl } from "@/lib/deals";
 import { cn } from "@/lib/utils";
 
 export interface ModerationDeal {
@@ -16,6 +17,7 @@ export interface ModerationDeal {
   shopUrl: string;
   originalPriceCents: number;
   promoPriceCents: number;
+  lowestPrice30dCents: number | null;
   source: string;
   /** Présent dans la section « Signalements récents ». */
   reports?: { count: number; reasons: string; hidden: boolean };
@@ -92,7 +94,7 @@ export function AdminModerationQueue({
       ) : (
         <ul className="divide-y divide-border border-t border-border">
           {items.map((deal) => {
-            const discount = calculateDiscountPercent(deal.originalPriceCents, deal.promoPriceCents);
+            const pricing = getDealPricing(deal);
             const shopUrl = getSafeExternalUrl(deal.shopUrl);
             const busy = busyId === deal.id;
             return (
@@ -112,8 +114,10 @@ export function AdminModerationQueue({
                     <span className="block truncate text-sm font-medium">{deal.title}</span>
                     <span className="mt-0.5 flex items-baseline gap-2 text-xs">
                       <span className="font-semibold">{formatPriceEur(deal.promoPriceCents)}</span>
-                      <span className="text-muted line-through">{formatPriceEur(deal.originalPriceCents)}</span>
-                      {discount > 0 && <span className="font-semibold text-hot">-{discount}%</span>}
+                      <ReferencePrice pricing={pricing} />
+                      {pricing.discountPercent > 0 && (
+                        <span className="font-semibold text-hot">-{pricing.discountPercent}%</span>
+                      )}
                     </span>
                     {deal.reports && (
                       <span className="mt-1 block text-xs text-muted">

@@ -129,6 +129,7 @@ export async function getDealForMetadata(id: string) {
       category: true,
       originalPriceCents: true,
       promoPriceCents: true,
+      lowestPrice30dCents: true,
       promoCode: true,
       imageUrl: true,
       expiresAt: true,

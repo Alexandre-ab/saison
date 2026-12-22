@@ -36,6 +36,26 @@ describe("createDealSchema", () => {
     ).toBe(false);
   });
 
+  it("accepte un prix le plus bas sur 30 jours facultatif", () => {
+    const lowest = (payload: object) =>
+      createDealSchema.parse({ ...basePayload, ...payload }).lowestPrice30dCents;
+    expect(lowest({})).toBeNull();
+    for (const empty of ["", "   ", null, undefined]) {
+      expect(lowest({ lowestPrice30d: empty })).toBeNull();
+    }
+    expect(lowest({ lowestPrice30d: 129.99 })).toBe(12999);
+    expect(lowest({ lowestPrice30d: " 129,99 " })).toBe(12999);
+    expect(lowest({ lowestPrice30d: "100000" })).toBe(10000000);
+  });
+
+  it("rejette un prix le plus bas sur 30 jours invalide", () => {
+    for (const invalid of ["0", 0, -5, "0.001", "abc", "Infinity", 100000.01, true, [120]]) {
+      expect(
+        createDealSchema.safeParse({ ...basePayload, lowestPrice30d: invalid }).success
+      ).toBe(false);
+    }
+  });
+
   it("rejette une URL non http/https", () => {
     const res = createDealSchema.safeParse({
       ...basePayload,

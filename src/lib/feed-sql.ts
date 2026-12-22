@@ -11,6 +11,7 @@ export const dealCardSelect = {
   sizes: true,
   originalPriceCents: true,
   promoPriceCents: true,
+  lowestPrice30dCents: true,
   promoCode: true,
   shopUrl: true,
   imageUrl: true,

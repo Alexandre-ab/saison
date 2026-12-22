@@ -15,6 +15,7 @@ const moderationDealSelect = {
   shopUrl: true,
   originalPriceCents: true,
   promoPriceCents: true,
+  lowestPrice30dCents: true,
   source: true,
 } as const;
 

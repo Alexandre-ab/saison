@@ -5,12 +5,13 @@ import { ExpirationBadge } from "@/components/expiration-badge";
 import { FavoriteButton } from "@/components/favorite-button";
 import { InlinePromoCopy } from "@/components/inline-promo-copy";
 import { InlineVoteControls } from "@/components/inline-vote-controls";
+import { ReferencePrice } from "@/components/reference-price";
 import { TemperatureOrb } from "@/components/temperature-orb";
 import { Badge } from "@/components/ui/badge";
 import {
-  calculateDiscountPercent,
   formatPriceEur,
   getCategoryLabel,
+  getDealPricing,
   getExpirationInfo,
   getMerchantDisplayName,
   getSafeExternalUrl,
@@ -26,6 +27,7 @@ export interface DealCardItem {
   language: string;
   originalPriceCents: number;
   promoPriceCents: number;
+  lowestPrice30dCents: number | null;
   promoCode: string | null;
   shopUrl: string;
   imageUrl: string;
@@ -56,10 +58,7 @@ export function DealCard({
   callbackUrl,
   onTemperatureChange,
 }: DealCardProps) {
-  const discount = calculateDiscountPercent(
-    deal.originalPriceCents,
-    deal.promoPriceCents
-  );
+  const pricing = getDealPricing(deal);
   const expiration = getExpirationInfo(deal.expiresAt, now);
   const merchant = getMerchantDisplayName(deal.shopUrl);
   const safeShopUrl = getSafeExternalUrl(deal.shopUrl);
@@ -87,8 +86,8 @@ export function DealCard({
         <div className="pointer-events-none absolute inset-x-2.5 top-2.5 flex items-center justify-between gap-2 sm:inset-x-3 sm:top-3">
           {expiration.isExpired ? (
             <Badge variant="expired">Expiré</Badge>
-          ) : discount > 0 ? (
-            <Badge variant="discount">-{discount}%</Badge>
+          ) : pricing.discountPercent > 0 ? (
+            <Badge variant="discount">-{pricing.discountPercent}%</Badge>
           ) : (
             <span />
           )}
@@ -132,11 +131,7 @@ export function DealCard({
             <span className="text-base font-bold tracking-tight text-foreground sm:text-lg">
               {formatPriceEur(deal.promoPriceCents)}
             </span>
-            {deal.originalPriceCents > deal.promoPriceCents && (
-              <span className="text-[11px] text-muted line-through sm:text-xs">
-                {formatPriceEur(deal.originalPriceCents)}
-              </span>
-            )}
+            <ReferencePrice pricing={pricing} className="text-[11px] sm:text-xs" />
           </div>
 
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
