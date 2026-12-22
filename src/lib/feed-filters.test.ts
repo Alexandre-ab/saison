@@ -103,6 +103,22 @@ describe("parseFeedFilters & buildFeedHref", () => {
     expect(parseFeedFilters({ page: ["2", "5"] }).page).toBe(2);
   });
 
+  it("ne garde mySizes que pour désactiver les tailles du profil", () => {
+    expect(parseFeedFilters({ mySizes: "0" }).mySizes).toBe(false);
+    expect(parseFeedFilters({ mySizes: ["0", "1"] }).mySizes).toBe(false);
+    for (const mySizes of [undefined, "", "1", "false", "00"]) {
+      expect(parseFeedFilters({ mySizes }).mySizes).toBeUndefined();
+    }
+
+    const off = parseFeedFilters({ mySizes: "0", category: "sneakers" });
+    expect(buildFeedHref(off)).toBe("/?category=sneakers&mySizes=0");
+    expect(buildFeedHref(off, { category: undefined })).toBe("/?mySizes=0");
+    expect(buildFeedHref(off, { mySizes: undefined })).toBe("/?category=sneakers");
+    expect(buildFeedHref({}, { mySizes: false })).toBe("/?mySizes=0");
+    expect(hasActiveFeedFilters(off)).toBe(true);
+    expect(hasActiveFeedFilters(parseFeedFilters({ mySizes: "0" }))).toBe(false);
+  });
+
   it("construit les href avec les valeurs par défaut et les overrides", () => {
     expect(buildFeedHref({})).toBe("/");
     expect(buildFeedHref({}, { view: "list", page: 2 })).toBe("/?view=list&page=2");
@@ -115,6 +131,7 @@ describe("parseFeedFilters & buildFeedHref", () => {
       { category: "sneakers" as const },
       { brand: "Kova" },
       { size: "42" },
+      { mySizes: false },
       { minPrice: 20 },
       { maxPrice: 80 },
       { q: "runner" },

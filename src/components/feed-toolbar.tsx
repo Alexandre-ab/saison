@@ -11,7 +11,7 @@ import {
 } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { LayoutGrid, List, Search, SlidersHorizontal, X } from "lucide-react";
+import { LayoutGrid, List, Ruler, Search, SlidersHorizontal, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -23,6 +23,7 @@ import {
   type SortOption,
   type ViewMode,
 } from "@/lib/feed-filters";
+import { formatMySizesLabel } from "@/lib/user-sizes";
 import { cn } from "@/lib/utils";
 
 const VIEW_OPTIONS = [
@@ -34,6 +35,8 @@ interface FeedToolbarProps {
   filters: FeedFilters;
   availableBrands: string[];
   availableSizes: string[];
+  /** Tailles du profil, vide si aucune n'est enregistrée ou si le visiteur n'est pas connecté. */
+  userSizes: string[];
 }
 
 function SearchForm({
@@ -89,6 +92,7 @@ export function FeedToolbar({
   filters,
   availableBrands,
   availableSizes,
+  userSizes,
 }: FeedToolbarProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -109,6 +113,9 @@ export function FeedToolbar({
     isPending && pendingSort ? pendingSort : filters.sort;
   const activeView: ViewMode =
     isPending && pendingView ? pendingView : filters.view;
+  // Une taille choisie à la main remplace celles du profil
+  const showMySizes = userSizes.length > 0 && !filters.size;
+  const mySizesActive = filters.mySizes !== false;
   const activeCount = countActiveSecondaryFilters(filters);
 
   // Indicateur de tri 100 % GPU (clip-path uniquement, zéro reflow)
@@ -164,6 +171,15 @@ export function FeedToolbar({
     setPendingView(nextView);
     startTransition(() => {
       router.push(buildFeedHref(filters, { view: nextView }), { scroll: false });
+    });
+  }
+
+  function handleToggleMySizes() {
+    startTransition(() => {
+      router.push(
+        buildFeedHref(filters, { mySizes: mySizesActive ? false : undefined }),
+        { scroll: false }
+      );
     });
   }
 
@@ -354,6 +370,33 @@ export function FeedToolbar({
           </button>
         </div>
       </div>
+
+      {/* Filtre automatique sur les tailles du profil */}
+      {showMySizes && (
+        <div className="mt-2.5 flex flex-wrap items-center gap-x-3">
+          <button
+            type="button"
+            onClick={handleToggleMySizes}
+            aria-pressed={mySizesActive}
+            title={`Tes tailles : ${userSizes.join(", ")}`}
+            className={cn(
+              "inline-flex min-h-11 items-center gap-1.5 rounded-full border px-4 text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/60 focus-visible:ring-offset-2 focus-visible:ring-offset-background cursor-pointer sm:min-h-9 sm:px-3.5",
+              mySizesActive
+                ? "border-foreground bg-foreground text-surface"
+                : "border-input-border bg-surface text-muted hover:border-foreground/40 hover:text-foreground"
+            )}
+          >
+            <Ruler className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+            {formatMySizesLabel(userSizes)}
+          </button>
+          <Link
+            href="/profile#tailles"
+            className="inline-flex min-h-11 items-center px-1 text-xs font-medium text-muted underline underline-offset-4 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/60 sm:min-h-9"
+          >
+            Modifier mes tailles
+          </Link>
+        </div>
+      )}
 
       {/* Retour discret pendant le chargement d'un tri/filtre */}
       <div aria-live="polite" className="sr-only">

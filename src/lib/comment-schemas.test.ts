@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { commentSchema } from "./comment-schemas";
+import { commentCursorSchema, commentSchema } from "./comment-schemas";
 
 describe("commentSchema", () => {
   it("valide et nettoie un commentaire normal", () => {
@@ -16,5 +16,14 @@ describe("commentSchema", () => {
     expect(commentSchema.safeParse({ body: "   " }).success).toBe(false);
     expect(commentSchema.safeParse({ body: "a" }).success).toBe(false);
     expect(commentSchema.safeParse({ body: "x".repeat(601) }).success).toBe(false);
+  });
+});
+
+describe("commentCursorSchema", () => {
+  it("n'accepte qu'un identifiant simple de 64 caractères au plus", () => {
+    expect(commentCursorSchema.safeParse("cm4_a-B9").success).toBe(true);
+    for (const cursor of ["", "a b", "a'b", "é", "abc\n", "a".repeat(65)]) {
+      expect(commentCursorSchema.safeParse(cursor).success, JSON.stringify(cursor)).toBe(false);
+    }
   });
 });

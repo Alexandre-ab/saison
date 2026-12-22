@@ -1,8 +1,3 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
-import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   computeHotScore,
@@ -18,6 +13,7 @@ import {
   parseFeedCursor,
   queryFeedDealsPage,
 } from "./feed-sql";
+import { createTestDb } from "./test-db";
 
 function makeFilters(overrides: Partial<FeedFilters> = {}): FeedFilters {
   return { sort: "hot", view: "grid", page: 1, ...overrides };
@@ -68,6 +64,15 @@ describe("buildDealBaseWhere", () => {
       brand: "Kova Studio",
       sizes: { contains: '"42"' },
     });
+  });
+
+  it("cherche l'une des tailles du profil, sans écraser la recherche texte", () => {
+    const where = buildDealBaseWhere(makeFilters({ q: "runner" }), ["42", "M"]);
+    expect(where.AND).toEqual([
+      { OR: [{ sizes: { contains: '"42"' } }, { sizes: { contains: '"M"' } }] },
+    ]);
+    expect(where.OR).toHaveLength(4);
+    expect(buildDealBaseWhere(makeFilters(), [])).toEqual({ status: "published" });
   });
 
   it("convertit les bornes de prix en centimes, y compris 0", () => {
@@ -143,40 +148,27 @@ const fixtures = Array.from({ length: DEAL_COUNT }, (_, i) => {
 });
 
 describe("queryFeedDealsPage sur une vraie base SQLite", () => {
-  let dir: string | undefined;
-  let prisma: PrismaClient | undefined;
+  let db: ReturnType<typeof createTestDb>;
 
   beforeAll(async () => {
-    dir = mkdtempSync(path.join(tmpdir(), "saison-feed-sql-"));
-    const dbPath = path.join(dir, "test.db");
-    const migrationsDir = path.resolve(import.meta.dirname, "../../migrations");
-    const db = new DatabaseSync(dbPath);
-    for (const file of readdirSync(migrationsDir).filter((name) => name.endsWith(".sql")).sort()) {
-      db.exec(readFileSync(path.join(migrationsDir, file), "utf8"));
-    }
-    db.close();
-
-    // URL explicite : DATABASE_URL (prisma/dev.db) n'est jamais utilisée
-    prisma = new PrismaClient({ datasourceUrl: `file:${dbPath}` });
-    await prisma.user.create({
+    db = createTestDb();
+    await db.prisma.user.create({
       data: { id: "author", name: "Test", email: "test@example.com", passwordHash: "x" },
     });
-    await prisma.deal.createMany({ data: fixtures });
+    await db.prisma.deal.createMany({ data: fixtures });
   });
 
-  afterAll(async () => {
-    await prisma?.$disconnect();
-    if (dir) rmSync(dir, { recursive: true, force: true });
-  });
+  afterAll(() => db?.cleanup());
 
-  async function readAllPages(filters: FeedFilters) {
+  async function readAllPages(filters: FeedFilters, mySizes: string[] = []) {
     const pages: string[][] = [];
     let cursor: string | null = null;
     do {
-      const page = await queryFeedDealsPage(prisma!, filters, {
+      const page = await queryFeedDealsPage(db.prisma, filters, {
         cursor: parseFeedCursor(cursor),
         limit: FEED_PAGE_SIZE,
         now: NOW,
+        mySizes,
       });
       pages.push(page.deals.map((deal) => deal.id));
       cursor = page.nextCursor;
@@ -233,5 +225,18 @@ describe("queryFeedDealsPage sur une vraie base SQLite", () => {
   it("filtre sur la taille exacte : « 42 » ne ramène ni « 42.5 » ni « 142 »", async () => {
     const ids = (await readAllPages(makeFilters({ size: "42" }))).flat();
     expect(ids).toEqual(expectedIds("hot", fixtures.filter((_, i) => i % 2 === 0)));
+  });
+
+  it("tailles du profil : même filtre sur toutes les pages et dans le total", async () => {
+    const even = fixtures.filter((_, i) => i % 2 === 0);
+    expect((await readAllPages(makeFilters(), ["42", "M"])).flat()).toEqual(expectedIds("hot", even));
+    expect(await db.prisma.deal.count({ where: buildDealBaseWhere(makeFilters(), ["42", "M"]) })).toBe(
+      even.length
+    );
+
+    const pages = await readAllPages(makeFilters(), ["42", "142"]);
+    expect(pages.map((page) => page.length)).toEqual([24, 24, 2]);
+    expect(pages.flat()).toEqual(expectedIds("hot"));
+    expect(await readAllPages(makeFilters(), ["M"])).toEqual([[]]);
   });
 });

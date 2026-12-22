@@ -22,6 +22,13 @@ export function shouldAutoHideDeal(reportCount: number): boolean {
   return reportCount >= REPORT_HIDE_THRESHOLD;
 }
 
+/** Nombre de signalements « expiré » à partir duquel l'offre est marquée comme expirée. */
+export const REPORT_EXPIRE_THRESHOLD = 3;
+
+export function shouldAutoExpireDeal(expiredReportCount: number): boolean {
+  return expiredReportCount >= REPORT_EXPIRE_THRESHOLD;
+}
+
 /** Répartition lisible des motifs (ex. « Spam × 2 · Prix faux × 1 »), sans les motifs absents. */
 export function formatReportReasons(reasons: string[]): string {
   return REPORT_REASONS.map(({ value, label }) => ({

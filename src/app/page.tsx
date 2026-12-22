@@ -18,6 +18,9 @@ import { serializeFeedPage } from "@/lib/feed-sql";
 
 export const dynamic = "force-dynamic";
 
+const emptyLinkClass =
+  "inline-flex min-h-11 items-center font-medium text-foreground underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/60";
+
 export default async function HomePage({
   searchParams,
 }: {
@@ -36,6 +39,8 @@ export default async function HomePage({
     topDeals,
     availableBrands,
     availableSizes,
+    userSizes,
+    mySizes,
     favoriteIds,
     userVotes,
     now,
@@ -72,6 +77,7 @@ export default async function HomePage({
         filters={filters}
         availableBrands={availableBrands}
         availableSizes={availableSizes}
+        userSizes={userSizes}
       />
 
       {topDeals.length > 0 && (
@@ -107,19 +113,28 @@ export default async function HomePage({
 
         {deals.length === 0 ? (
           <div className="rounded-2xl border border-border bg-surface p-10 text-center text-sm text-muted">
-            <p>Aucune offre ne correspond à tes critères pour le moment.</p>
-            {hasActiveFeedFilters(filters) && (
-              <Link
-                href="/"
-                className="mt-3 inline-block font-medium text-foreground underline underline-offset-4"
-              >
-                Réinitialiser les filtres
-              </Link>
-            )}
+            <p>
+              {mySizes.length > 0
+                ? "Aucune offre dans tes tailles ne correspond à tes critères pour le moment."
+                : "Aucune offre ne correspond à tes critères pour le moment."}
+            </p>
+            <div className="mt-2 flex flex-wrap justify-center gap-x-5">
+              {mySizes.length > 0 && (
+                <Link href={buildFeedHref(filters, { mySizes: false })} className={emptyLinkClass}>
+                  Voir toutes les tailles
+                </Link>
+              )}
+              {hasActiveFeedFilters(filters) && (
+                <Link href="/" className={emptyLinkClass}>
+                  Réinitialiser les filtres
+                </Link>
+              )}
+            </div>
           </div>
         ) : (
           <FeedDealsList
-            key={feedHref}
+            // Tailles du profil modifiées : nouveau fil, même si l'URL est identique
+            key={`${feedHref}|${mySizes.join()}`}
             initialPage={serializeFeedPage({ deals, nextCursor, favoriteIds, userVotes, now })}
             totalCount={totalCount}
             view={filters.view}

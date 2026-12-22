@@ -12,6 +12,7 @@ model User {
   name         String
   email        String     @unique
   passwordHash String
+  sizes        String     @default("[]")
   createdAt    DateTime   @default(now())
 
   deals     Deal[]

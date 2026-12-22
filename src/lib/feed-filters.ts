@@ -27,6 +27,8 @@ export interface FeedFilters {
   category?: CategoryValue;
   brand?: string;
   size?: string;
+  /** `false` (`?mySizes=0`) désactive le filtre automatique sur les tailles du profil. */
+  mySizes?: boolean;
   minPrice?: number;
   maxPrice?: number;
   q?: string;
@@ -41,6 +43,7 @@ export interface RawFeedSearchParams {
   category?: SearchParamValue;
   brand?: SearchParamValue;
   size?: SearchParamValue;
+  mySizes?: SearchParamValue;
   minPrice?: SearchParamValue;
   maxPrice?: SearchParamValue;
   q?: SearchParamValue;
@@ -92,6 +95,7 @@ export function parseFeedFilters(params: RawFeedSearchParams): FeedFilters {
     category: parseCategoryFilter(firstParam(params.category)),
     brand: parseOptionalText(params.brand, 60),
     size: parseOptionalText(params.size, 20),
+    mySizes: firstParam(params.mySizes) === "0" ? false : undefined,
     minPrice,
     maxPrice,
     q: parseOptionalText(params.q, 80),
@@ -107,6 +111,7 @@ export function buildFeedHref(
     "category" in overrides ||
     "brand" in overrides ||
     "size" in overrides ||
+    "mySizes" in overrides ||
     "minPrice" in overrides ||
     "maxPrice" in overrides ||
     "q" in overrides;
@@ -126,6 +131,7 @@ export function buildFeedHref(
     category: "category" in overrides ? overrides.category : filters.category,
     brand: "brand" in overrides ? overrides.brand : filters.brand,
     size: "size" in overrides ? overrides.size : filters.size,
+    mySizes: "mySizes" in overrides ? overrides.mySizes : filters.mySizes,
     minPrice: "minPrice" in overrides ? overrides.minPrice : filters.minPrice,
     maxPrice: "maxPrice" in overrides ? overrides.maxPrice : filters.maxPrice,
     q: "q" in overrides ? overrides.q : filters.q,
@@ -137,6 +143,7 @@ export function buildFeedHref(
   if (merged.category) query.set("category", merged.category);
   if (merged.brand) query.set("brand", merged.brand);
   if (merged.size) query.set("size", merged.size);
+  if (merged.mySizes === false) query.set("mySizes", "0");
   if (merged.minPrice !== undefined) query.set("minPrice", String(merged.minPrice));
   if (merged.maxPrice !== undefined) query.set("maxPrice", String(merged.maxPrice));
   if (merged.q) query.set("q", merged.q);

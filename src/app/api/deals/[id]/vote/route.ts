@@ -1,10 +1,10 @@
 import { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth-helpers";
-import { computeHotScore } from "@/lib/feed-filters";
 import { getPrisma } from "@/lib/prisma";
 import { enforceRateLimit, getClientRateLimitKey } from "@/lib/rate-limit";
-import { computeNextVote, voteSchema, type VoteValue } from "@/lib/vote-schemas";
+import { applyVote } from "@/lib/vote-db";
+import { voteSchema } from "@/lib/vote-schemas";
 
 export async function POST(
   request: Request,
@@ -34,7 +34,6 @@ export async function POST(
   }
 
   const { id: dealId } = await context.params;
-  const clicked = parsed.data.value;
   const prisma = await getPrisma();
 
   try {
@@ -60,75 +59,16 @@ export async function POST(
       );
     }
 
-    const current: VoteValue | null =
-      existing?.value === 1 || existing?.value === -1 ? existing.value : null;
-
-    const { nextValue, delta } = computeNextVote(current, clicked);
-
-    const applyDelta = () =>
-      prisma.deal.update({
-        where: { id: dealId },
-        data: {
-          temperature: { increment: delta },
-          hotScore: computeHotScore(deal.temperature + delta, deal.createdAt),
-        },
-        select: { temperature: true },
-      });
-
-    // Compatible SQLite local et Cloudflare D1 (pas de transaction interactive)
-    if (nextValue === null && existing) {
-      const deleted = await prisma.vote.deleteMany({
-        where: { id: existing.id, value: existing.value },
-      });
-      if (deleted.count !== 1) {
-        return NextResponse.json(
-          { error: "Vote déjà modifié, réessaie." },
-          { status: 409 }
-        );
-      }
-      const updatedDeal = await applyDelta();
-      return NextResponse.json({
-        temperature: updatedDeal.temperature,
-        userVote: null,
-      });
-    }
-
-    if (nextValue !== null && existing) {
-      const updated = await prisma.vote.updateMany({
-        where: { id: existing.id, value: existing.value },
-        data: { value: nextValue },
-      });
-      if (updated.count !== 1) {
-        return NextResponse.json(
-          { error: "Vote déjà modifié, réessaie." },
-          { status: 409 }
-        );
-      }
-      const updatedDeal = await applyDelta();
-      return NextResponse.json({
-        temperature: updatedDeal.temperature,
-        userVote: nextValue,
-      });
-    }
-
-    const [, updatedDeal] = await prisma.$transaction([
-      prisma.vote.create({
-        data: { userId: user.id, dealId, value: nextValue! },
-      }),
-      applyDelta(),
-    ]);
-
-    return NextResponse.json({
-      temperature: updatedDeal.temperature,
-      userVote: nextValue,
-    });
+    return NextResponse.json(
+      await applyVote(prisma, { deal, userId: user.id, existing, clicked: parsed.data.value })
+    );
   } catch (err) {
     if (
       err instanceof Prisma.PrismaClientKnownRequestError &&
-      err.code === "P2002"
+      (err.code === "P2002" || err.code === "P2025")
     ) {
       return NextResponse.json(
-        { error: "Vote déjà pris en compte, réessaie." },
+        { error: "Vote déjà modifié, réessaie." },
         { status: 409 }
       );
     }

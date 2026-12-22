@@ -2,13 +2,14 @@ import { NextResponse } from "next/server";
 import { isAdminUser } from "@/lib/admin";
 import { getCurrentUser } from "@/lib/auth-helpers";
 import { createDealSchema } from "@/lib/deal-schemas";
-import { getUserFavoriteIds, getUserVotesMap } from "@/lib/deals-queries";
+import { getUserFavoriteIds, getUserSizes, getUserVotesMap } from "@/lib/deals-queries";
 import { FEED_PAGE_SIZE, parseFeedFilters } from "@/lib/feed-filters";
 import { parseFeedCursor, queryFeedDealsPage, serializeFeedPage } from "@/lib/feed-sql";
 import { getInitialDealStatus } from "@/lib/moderation";
 import { getPrisma } from "@/lib/prisma";
 import { enforceRateLimit, getClientIp, getClientRateLimitKey } from "@/lib/rate-limit";
 import { TURNSTILE_ERROR, verifyTurnstileToken } from "@/lib/turnstile";
+import { resolveEffectiveUserSizes } from "@/lib/user-sizes";
 import {
   MAX_IMAGE_BYTES,
   removeUploadedImage,
@@ -41,6 +42,11 @@ export async function GET(request: Request) {
       cursor,
       limit: FEED_PAGE_SIZE,
       now,
+      mySizes: resolveEffectiveUserSizes({
+        userSizes: await getUserSizes(user?.id),
+        explicitSize: filters.size,
+        disableMySizes: filters.mySizes === false,
+      }),
     });
     const dealIds = page.deals.map((deal) => deal.id);
     const [favoriteIds, userVotes] = await Promise.all([

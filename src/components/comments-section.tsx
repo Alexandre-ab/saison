@@ -1,30 +1,26 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { MessageCircle, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import type { CommentItem, CommentsPage } from "@/lib/comment-schemas";
 import { formatShortDate } from "@/lib/deals";
-
-export interface CommentItem {
-  id: string;
-  body: string;
-  createdAt: string;
-  author: {
-    id: string;
-    name: string;
-  };
-}
+import { cn } from "@/lib/utils";
 
 interface CommentsSectionProps {
   dealId: string;
   initialComments: CommentItem[];
+  initialNextCursor: string | null;
+  initialTotalCount: number;
   currentUserId: string | null;
 }
 
 export function CommentsSection({
   dealId,
   initialComments,
+  initialNextCursor,
+  initialTotalCount,
   currentUserId,
 }: CommentsSectionProps) {
   const [comments, setComments] = useState<CommentItem[]>(initialComments);
@@ -32,6 +28,49 @@ export function CommentsSection({
   const [submitting, setSubmitting] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [totalCount, setTotalCount] = useState(initialTotalCount);
+  const [hasMore, setHasMore] = useState(initialNextCursor !== null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
+  const [loadMoreStatus, setLoadMoreStatus] = useState("");
+  const loadingMoreRef = useRef(false);
+
+  async function handleLoadMore() {
+    if (loadingMoreRef.current) return;
+    loadingMoreRef.current = true;
+    setLoadingMore(true);
+    setLoadMoreError(null);
+    setLoadMoreStatus("");
+
+    try {
+      // Dernier commentaire affiché plutôt que `nextCursor` : celui-ci a pu être supprimé ici même
+      const lastId = comments.at(-1)?.id;
+      const query = lastId ? `?cursor=${encodeURIComponent(lastId)}` : "";
+      const res = await fetch(`/api/deals/${dealId}/comments${query}`);
+      const data = (await res.json()) as Partial<CommentsPage> & { error?: string };
+      if (!res.ok || !data.comments) {
+        setLoadMoreError(data.error ?? "Impossible de charger la suite.");
+        return;
+      }
+
+      const next = data.comments;
+      setComments((prev) => {
+        const seen = new Set(prev.map((item) => item.id));
+        return [...prev, ...next.filter((item) => !seen.has(item.id))];
+      });
+      setHasMore(Boolean(data.nextCursor));
+      setLoadMoreStatus(
+        data.nextCursor
+          ? "Commentaires suivants affichés."
+          : "Tous les commentaires sont affichés."
+      );
+    } catch {
+      setLoadMoreError("Impossible de charger la suite. Vérifie ta connexion.");
+    } finally {
+      loadingMoreRef.current = false;
+      setLoadingMore(false);
+    }
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -54,6 +93,7 @@ export function CommentsSection({
       }
 
       setComments((prev) => [data.comment!, ...prev]);
+      setTotalCount((count) => count + 1);
       setBody("");
     } catch {
       setError("Erreur réseau. Réessaie.");
@@ -75,6 +115,7 @@ export function CommentsSection({
         return;
       }
       setComments((prev) => prev.filter((item) => item.id !== commentId));
+      setTotalCount((count) => Math.max(0, count - 1));
     } catch {
       setError("Erreur réseau. Réessaie.");
     } finally {
@@ -97,7 +138,8 @@ export function CommentsSection({
           Commentaires
         </h2>
         <span className="rounded-full bg-surface-muted px-2.5 py-0.5 text-xs font-medium text-muted">
-          {comments.length}
+          {totalCount}
+          <span className="sr-only"> au total</span>
         </span>
       </div>
 
@@ -148,7 +190,7 @@ export function CommentsSection({
         </p>
       )}
 
-      {comments.length === 0 ? (
+      {comments.length === 0 && !hasMore ? (
         <p className="py-4 text-center text-sm text-muted">
           Aucun commentaire pour l&apos;instant — sois le premier à donner ton avis.
         </p>
@@ -200,6 +242,30 @@ export function CommentsSection({
             );
           })}
         </ul>
+      )}
+
+      {initialNextCursor !== null && (
+        <div className="flex flex-col items-center gap-3">
+          <p
+            aria-live="polite"
+            className={cn("text-center text-xs", loadMoreError ? "text-hot" : "text-muted")}
+          >
+            {loadMoreError ?? loadMoreStatus}
+          </p>
+          {hasMore && (
+            // aria-disabled plutôt que disabled : le focus clavier reste sur le bouton
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleLoadMore}
+              aria-disabled={loadingMore}
+              aria-busy={loadingMore}
+              className="min-h-11 aria-disabled:opacity-50 motion-reduce:transform-none"
+            >
+              {loadingMore ? "Chargement…" : loadMoreError ? "Réessayer" : "Voir plus de commentaires"}
+            </Button>
+          )}
+        </div>
       )}
     </section>
   );

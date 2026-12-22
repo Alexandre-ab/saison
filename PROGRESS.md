@@ -99,6 +99,12 @@
   - `/deals/[id]` : `generateMetadata` (canonique, Open Graph, Twitter) et JSON-LD pour les offres publiées. Offre en attente, rejetée ou introuvable : titre neutre et `noindex`, sans détail.
   - `/sitemap.xml` : accueil, 4 pages légales et offres publiées non expirées depuis plus de 30 jours (5 000 max). `/robots.txt` : bloque `/go/`, `/admin`, `/api/`, `/profile`. Les deux sont générés à chaque requête, car `AUTH_URL` n'existe pas au moment du build.
   - Tests : `src/lib/seo.test.ts`. Vérifié avec `next build` + `next start` sur une copie de la D1 locale : `200` sur les deux fichiers, offres active, en attente, expirée depuis 40 jours et titre contenant `</script>`. **Pas encore vérifié sur la prod.**
+- **ROADMAP V2 — Étape 5 : petites fonctionnalités à fort impact** :
+  - **Filtre « Ma taille »** : `User.sizes` (migration `migrations/0007_user_sizes.sql`, appliquée en **local** uniquement), `GET` / `PATCH /api/profile/sizes`, éditeur dans `/profile` (`ProfileSizesEditor`), logique dans `src/lib/user-sizes.ts`. L'accueil (tops, fil, total et « Voir plus ») applique les tailles du profil en SQL, sauf avec `?size=` ou `?mySizes=0`. Puce « Ma taille (42, M…) » pour désactiver ou réactiver en un clic.
+  - **Signalement en un clic** : « Expiré ? » et « Prix changé ? » sur la fiche, « Autre motif » pour spam et lien cassé. 3 signalements « expiré » → `expiresAt` passe à maintenant ; la règle des 5 signalements reste active.
+  - **Votes** : `applyVote` (`src/lib/vote-db.ts`) regroupe vote et température dans une transaction pour les 3 cas ; conflit → `409`.
+  - **Commentaires paginés** : 50 par page, `GET /api/deals/[id]/comments?cursor=`, total affiché et « Voir plus de commentaires ».
+  - Tests : `user-sizes.test.ts`, `vote-db.test.ts` (conflits sur base SQLite temporaire, helper `src/lib/test-db.ts`), compléments pour le fil, les signalements et le curseur. Vérifié sur une copie de la D1 locale (API, votes simultanés) et dans Chrome à 375 px. **Pas encore vérifié sur la prod.**
 
 ## Reste à faire (post-V1 / évolutions possibles)
 - Définir `ADMIN_EMAILS` en secret/variable sur Cloudflare Workers pour accéder à `/admin` en prod.
@@ -106,13 +112,14 @@
 - Appliquer `migrations/0004_feed_sources.sql` sur D1 distant puis définir les secrets GitHub `SAISON_URL` et `INGEST_SECRET` pour activer la synchro toutes les 6 h.
 - Appliquer `migrations/0005_hot_score.sql` sur D1 distant **avant** de déployer l'étape 1 (sinon l'accueil échoue), puis lancer une fois `POST /api/admin/recompute-hot-score`.
 - Appliquer `migrations/0006_reports.sql` sur D1 distant **avant** de déployer l'étape 3 (sinon `/admin`, la modération et les signalements échouent).
+- Appliquer `migrations/0007_user_sizes.sql` sur D1 distant **avant** de déployer l'étape 5 (sinon l'inscription, `/profile` et l'accueil des membres connectés échouent).
 - Créer un widget Turnstile, puis définir **les deux clés ensemble** : `NEXT_PUBLIC_TURNSTILE_SITE_KEY` au moment du build et le secret `TURNSTILE_SECRET_KEY` sur le Worker. Avec le secret seul, toute inscription et toute publication seraient refusées.
 - Mettre à jour `/confidentialite` avant d'activer Turnstile : script tiers Cloudflare, IP transmise pour la vérification, signalements enregistrés.
 - Après ces migrations, secrets et déploiement : lancer `SAISON_URL=https://saison.saison-fr.workers.dev INGEST_SECRET=… npm run check:prod` **sans `dealId`** (le secret local du `.env` est utilisé si `INGEST_SECRET` n'est pas fourni).
 - **CPU de `scryptSync` à vérifier en prod** : le plan gratuit Workers limite chaque requête à 10 ms de CPU et un hachage en consomme environ 17 ms sur le Mac de dev. Lancer `npx wrangler tail saison`, faire une inscription puis une connexion, et chercher `exceededCpu` (erreur 1102) ; comparer avec le temps CPU affiché dans les métriques du Worker. En cas de dépassement : plan payant ou autre méthode de hachage.
 - Après déploiement : vérifier que `/robots.txt` et `/sitemap.xml` affichent la bonne adresse, puis déclarer le sitemap dans Google Search Console.
 - *(Optionnel)* Activer **R2 Object Storage** dans Cloudflare Dashboard + créer le bucket `saison-uploads` pour l'upload de nouvelles photos en prod.
-- **Étape B (fil)** : comparateur côte à côte, regroupement multi-marchands d'un même produit, signalement « expiré ».
+- **Étape B (fil)** : comparateur côte à côte, regroupement multi-marchands d'un même produit.
 - **Étape C (fil)** : publication express d'un deal + branchement du 1er flux affilié (Awin / Effiliation).
 
 ## Choix techniques
@@ -124,8 +131,12 @@
 - **1re page rendue par le serveur**, suite chargée côté client : l'ordre affiché ne bouge pas après un vote une fois « Voir plus » utilisé ; changer de filtre, de tri ou de vue repart de la 1re page.
 
 - **Une décision admin efface les signalements** de l'offre (`PATCH /api/admin/deals/[id]/status`) : sinon une offre republiée serait masquée à nouveau dès le signalement suivant. « Clore » republie simplement une offre déjà en ligne.
+- **Vote écrit avant la température** dans `applyVote` : l'adaptateur Prisma pour D1 ignore les transactions (`rollback()` sans effet, vérifié en local). Un conflit arrête donc la suite avant de toucher à l'offre ; sur SQLite, le rollback est complet.
 
 ## Problèmes connus
+- Sur D1, si la mise à jour de l'offre échoue juste après l'écriture du vote (panne, délai dépassé), le vote reste enregistré sans que la température change. Une vraie atomicité demanderait `env.DB.batch()`.
+- 3 comptes suffisent à marquer une offre comme expirée, et `/admin` ne permet pas de rétablir la date : « Clore » efface les signalements mais l'offre reste expirée.
+- « Ma taille » masque les accessoires (« Taille unique ») si le membre n'a pas coché cette taille ; l'état vide propose « Voir toutes les tailles ».
 - `robots.txt` bloque `/api/`, donc aussi les photos envoyées par les membres (`/api/uploads/…`) : Google Images ne les indexera pas et certains réseaux sociaux peuvent ne pas afficher l'aperçu. Correctif possible : `allow: ["/", "/api/uploads/"]`.
 - Une offre introuvable ou non publiée répond `200` et non `404` (`loading.tsx` envoie le statut avant `notFound()`) ; le `noindex` évite son indexation.
 - Chaque vote modifie `Deal.updatedAt`, donc le `lastmod` du sitemap change sans que le contenu de l'offre ait changé.

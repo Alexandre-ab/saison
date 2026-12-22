@@ -1,7 +1,9 @@
+import { COMMENTS_PAGE_SIZE, type CommentsPage } from "@/lib/comment-schemas";
 import { getPrisma } from "@/lib/prisma";
 import { SIZES_BY_CATEGORY } from "@/lib/deals";
 import { FEED_PAGE_SIZE, hasActiveFeedFilters, type FeedFilters } from "@/lib/feed-filters";
 import { buildDealBaseWhere, dealCardSelect, queryFeedDealsPage } from "@/lib/feed-sql";
+import { parseUserSizes, resolveEffectiveUserSizes } from "@/lib/user-sizes";
 import { type VoteValue } from "@/lib/vote-schemas";
 
 /** Favoris de l'utilisateur, limités à `dealIds` si fourni. */
@@ -38,22 +40,33 @@ export async function getUserVotesMap(
   return map;
 }
 
+/** Tailles enregistrées dans le profil, vide si l'utilisateur n'est pas connecté. */
+export async function getUserSizes(userId?: string): Promise<string[]> {
+  if (!userId) return [];
+  const prisma = await getPrisma();
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { sizes: true } });
+  return user ? parseUserSizes(user.sizes) : [];
+}
+
 export async function getHomeFeedDeals(
   filters: FeedFilters,
   currentUserId?: string
 ) {
   const now = new Date();
-  const prisma = await getPrisma();
+  const [prisma, userSizes] = await Promise.all([getPrisma(), getUserSizes(currentUserId)]);
+  const mySizes = resolveEffectiveUserSizes({
+    userSizes,
+    explicitSize: filters.size,
+    disableMySizes: filters.mySizes === false,
+  });
+  const baseWhere = buildDealBaseWhere(filters, mySizes);
   const [page, totalCount, topDeals, brandRows] = await Promise.all([
-    queryFeedDealsPage(prisma, filters, { cursor: null, limit: FEED_PAGE_SIZE, now }),
-    prisma.deal.count({ where: buildDealBaseWhere(filters) }),
+    queryFeedDealsPage(prisma, filters, { cursor: null, limit: FEED_PAGE_SIZE, now, mySizes }),
+    prisma.deal.count({ where: baseWhere }),
     hasActiveFeedFilters(filters)
       ? []
       : prisma.deal.findMany({
-          where: {
-            status: "published",
-            OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
-          },
+          where: { AND: [baseWhere, { OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] }] },
           orderBy: [{ hotScore: "desc" }, { createdAt: "desc" }, { id: "desc" }],
           take: 4,
           select: dealCardSelect,
@@ -96,6 +109,8 @@ export async function getHomeFeedDeals(
     topDeals,
     availableBrands,
     availableSizes,
+    userSizes,
+    mySizes,
     favoriteIds,
     userVotes,
     now,
@@ -123,6 +138,32 @@ export async function getDealForMetadata(id: string) {
   });
 }
 
+/** Page de commentaires, du plus récent au plus ancien. */
+export async function getCommentsPage(dealId: string, cursor?: string): Promise<CommentsPage> {
+  const prisma = await getPrisma();
+  const rows = await prisma.comment.findMany({
+    where: { dealId },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    take: COMMENTS_PAGE_SIZE + 1,
+    ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+    select: {
+      id: true,
+      body: true,
+      createdAt: true,
+      user: { select: { id: true, name: true } },
+    },
+  });
+  const comments = rows.slice(0, COMMENTS_PAGE_SIZE).map(({ user, createdAt, ...comment }) => ({
+    ...comment,
+    createdAt: createdAt.toISOString(),
+    author: user,
+  }));
+  return {
+    comments,
+    nextCursor: rows.length > COMMENTS_PAGE_SIZE ? comments.at(-1)!.id : null,
+  };
+}
+
 export async function getDealDetail(
   id: string,
   currentUserId?: string,
@@ -146,7 +187,7 @@ export async function getDealDetail(
   // Offres en attente / rejetées : visibles uniquement par un admin
   if (!deal || (deal.status !== "published" && !isAdmin)) return null;
 
-  const [relatedRaw, rawComments, favoriteIds, userVotes] = await Promise.all([
+  const [relatedRaw, commentsPage, favoriteIds, userVotes] = await Promise.all([
     prisma.deal.findMany({
       where: {
         id: { not: deal.id },
@@ -157,28 +198,12 @@ export async function getDealDetail(
       take: 8,
       select: dealCardSelect,
     }),
-    prisma.comment.findMany({
-      where: { dealId: deal.id },
-      orderBy: { createdAt: "desc" },
-      select: {
-        id: true,
-        body: true,
-        createdAt: true,
-        user: { select: { id: true, name: true } },
-      },
-    }),
+    getCommentsPage(deal.id),
     getUserFavoriteIds(currentUserId),
     getUserVotesMap(currentUserId),
   ]);
 
   const userVote: VoteValue | null = userVotes.get(deal.id) ?? null;
-
-  const comments = rawComments.map((item) => ({
-    id: item.id,
-    body: item.body,
-    createdAt: item.createdAt.toISOString(),
-    author: item.user,
-  }));
 
   const sameCategory = relatedRaw.filter((d) => d.category === deal.category);
   const others = relatedRaw.filter((d) => d.category !== deal.category);
@@ -189,7 +214,10 @@ export async function getDealDetail(
     related,
     userVote,
     userVotes,
-    comments,
+    comments: commentsPage.comments,
+    // La suite n'est servie que pour les offres publiées (`GET /api/deals/[id]/comments`)
+    nextCommentsCursor: deal.status === "published" ? commentsPage.nextCursor : null,
+    totalCommentsCount: deal._count.comments,
     isFavorited: favoriteIds.has(deal.id),
     favoriteIds,
     now,

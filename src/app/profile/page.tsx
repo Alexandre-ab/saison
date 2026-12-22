@@ -2,9 +2,10 @@ import Link from "next/link";
 import { Bookmark, Plus, Sparkles } from "lucide-react";
 import { DealCard } from "@/components/deal-card";
 import { DeleteDealButton } from "@/components/delete-deal-button";
+import { ProfileSizesEditor } from "@/components/profile-sizes-editor";
 import { buttonVariants } from "@/components/ui/button";
 import { requireUserForPage } from "@/lib/auth-helpers";
-import { getUserProfileData } from "@/lib/deals-queries";
+import { getUserProfileData, getUserSizes } from "@/lib/deals-queries";
 import { cn } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -19,8 +20,10 @@ export default async function ProfilePage({
   const rawTab = Array.isArray(params.tab) ? params.tab[0] : params.tab;
   const activeTab = rawTab === "favorites" ? "favorites" : "posted";
 
-  const { postedDeals, favoriteDeals, favoriteIds, userVotes, now } =
-    await getUserProfileData(user.id);
+  const [{ postedDeals, favoriteDeals, favoriteIds, userVotes, now }, sizes] = await Promise.all([
+    getUserProfileData(user.id),
+    getUserSizes(user.id),
+  ]);
 
   const initial = user.name.charAt(0).toUpperCase();
 
@@ -51,6 +54,8 @@ export default async function ProfilePage({
           Publier un bon plan
         </Link>
       </section>
+
+      <ProfileSizesEditor initialSizes={sizes} />
 
       {/* Onglets Bons plans publiés / Favoris */}
       <nav aria-label="Sections du profil" className="flex flex-wrap items-center gap-2">

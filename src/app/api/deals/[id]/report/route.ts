@@ -4,7 +4,7 @@ import { invalidResponse, readJson } from "@/lib/admin-api";
 import { getCurrentUser } from "@/lib/auth-helpers";
 import { getPrisma } from "@/lib/prisma";
 import { enforceRateLimit, getClientRateLimitKey } from "@/lib/rate-limit";
-import { reportSchema, shouldAutoHideDeal } from "@/lib/report-schemas";
+import { reportSchema, shouldAutoExpireDeal, shouldAutoHideDeal } from "@/lib/report-schemas";
 
 export async function POST(
   request: Request,
@@ -36,9 +36,20 @@ export async function POST(
       return NextResponse.json({ error: "Offre introuvable." }, { status: 404 });
     }
 
-    await prisma.report.create({
-      data: { reason: parsed.data.reason, userId: user.id, dealId },
-    });
+    const { reason } = parsed.data;
+    await prisma.report.create({ data: { reason, userId: user.id, dealId } });
+
+    const expired =
+      reason === "expired" &&
+      shouldAutoExpireDeal(await prisma.report.count({ where: { dealId, reason } }));
+    if (expired) {
+      const now = new Date();
+      // Une offre déjà expirée garde sa date d'origine
+      await prisma.deal.updateMany({
+        where: { id: dealId, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] },
+        data: { expiresAt: now },
+      });
+    }
 
     const hidden = shouldAutoHideDeal(await prisma.report.count({ where: { dealId } }));
     if (hidden) {
@@ -49,7 +60,7 @@ export async function POST(
       });
     }
 
-    return NextResponse.json({ reported: true, hidden }, { status: 201 });
+    return NextResponse.json({ reported: true, hidden, expired }, { status: 201 });
   } catch (err) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
       return NextResponse.json({ error: "Tu as déjà signalé cette offre." }, { status: 409 });

@@ -54,12 +54,22 @@ function toLikeTerm(value: string): string {
   return chars.join("");
 }
 
-export function buildDealBaseWhere(filters: FeedFilters): Prisma.DealWhereInput {
+// Tailles stockées en tableau JSON : on cherche la valeur entre guillemets (match exact)
+function hasSize(size: string): Prisma.DealWhereInput {
+  return { sizes: { contains: toLikeTerm(JSON.stringify(size)) } };
+}
+
+/** `mySizes` : tailles du profil à appliquer (voir `resolveEffectiveUserSizes`). */
+export function buildDealBaseWhere(
+  filters: FeedFilters,
+  mySizes: readonly string[] = []
+): Prisma.DealWhereInput {
   const where: Prisma.DealWhereInput = { status: "published" };
   if (filters.category) where.category = filters.category;
   if (filters.brand) where.brand = filters.brand;
-  // Tailles stockées en tableau JSON : on cherche la valeur entre guillemets (match exact)
-  if (filters.size) where.sizes = { contains: toLikeTerm(JSON.stringify(filters.size)) };
+  if (filters.size) Object.assign(where, hasSize(filters.size));
+  // Dans AND : `where.OR` est réservé à la recherche texte
+  if (mySizes.length > 0) where.AND = [{ OR: mySizes.map(hasSize) }];
   if (filters.minPrice !== undefined || filters.maxPrice !== undefined) {
     where.promoPriceCents = {
       ...(filters.minPrice !== undefined ? { gte: Math.round(filters.minPrice * 100) } : {}),
@@ -126,9 +136,15 @@ export async function queryFeedDealsPage(
     cursor = null,
     limit = FEED_PAGE_SIZE,
     now = new Date(),
-  }: { cursor?: FeedCursor | null; limit?: number; now?: Date } = {}
+    mySizes = [],
+  }: {
+    cursor?: FeedCursor | null;
+    limit?: number;
+    now?: Date;
+    mySizes?: readonly string[];
+  } = {}
 ): Promise<FeedPage> {
-  const baseWhere = buildDealBaseWhere(filters);
+  const baseWhere = buildDealBaseWhere(filters, mySizes);
   const phases = getFeedPhaseSpecs(filters.sort, now);
   const whereFor = (phase: number): Prisma.DealWhereInput => ({
     AND: [baseWhere, phases[phase]!.where],

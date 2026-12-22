@@ -1,8 +1,56 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth-helpers";
-import { commentSchema } from "@/lib/comment-schemas";
+import { commentCursorSchema, commentSchema } from "@/lib/comment-schemas";
+import { getCommentsPage } from "@/lib/deals-queries";
 import { getPrisma } from "@/lib/prisma";
 import { enforceRateLimit, getClientRateLimitKey } from "@/lib/rate-limit";
+
+/** Page suivante des commentaires (« Voir plus »), 50 par page. */
+export async function GET(
+  request: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  const parsed = commentCursorSchema
+    .optional()
+    .safeParse(new URL(request.url).searchParams.get("cursor") ?? undefined);
+  if (!parsed.success) {
+    return NextResponse.json({ error: "Curseur invalide." }, { status: 400 });
+  }
+  const cursor = parsed.data;
+  const { id: dealId } = await context.params;
+
+  try {
+    const prisma = await getPrisma();
+    const [deal, cursorComment] = await Promise.all([
+      prisma.deal.findUnique({
+        where: { id: dealId, status: "published" },
+        select: { id: true },
+      }),
+      cursor
+        ? prisma.comment.findUnique({ where: { id: cursor, dealId }, select: { id: true } })
+        : null,
+    ]);
+    if (!deal) {
+      return NextResponse.json({ error: "Deal introuvable." }, { status: 404 });
+    }
+    // Commentaire supprimé entre-temps : Prisma renverrait une page vide, comme si c'était la fin
+    if (cursor && !cursorComment) {
+      return NextResponse.json(
+        { error: "Les commentaires ont changé. Recharge la page." },
+        { status: 400 }
+      );
+    }
+
+    return NextResponse.json(await getCommentsPage(dealId, cursor), {
+      headers: { "Cache-Control": "private, no-store" },
+    });
+  } catch {
+    return NextResponse.json(
+      { error: "Impossible de charger les commentaires pour le moment." },
+      { status: 500 }
+    );
+  }
+}
 
 export async function POST(
   request: Request,

@@ -85,8 +85,18 @@ export default async function DealDetailPage({ params }: DealPageProps) {
     notFound();
   }
 
-  const { deal, related, userVote, userVotes, comments, isFavorited, favoriteIds, now } =
-    result;
+  const {
+    deal,
+    related,
+    userVote,
+    userVotes,
+    comments,
+    nextCommentsCursor,
+    totalCommentsCount,
+    isFavorited,
+    favoriteIds,
+    now,
+  } = result;
   const discount = calculateDiscountPercent(
     deal.originalPriceCents,
     deal.promoPriceCents
@@ -299,7 +309,11 @@ export default async function DealDetailPage({ params }: DealPageProps) {
               </div>
 
               {isPublished && !isOwner && (
-                <ReportDealButton dealId={deal.id} isAuthenticated={Boolean(currentUser)} />
+                <ReportDealButton
+                  dealId={deal.id}
+                  isAuthenticated={Boolean(currentUser)}
+                  isExpired={expiration.isExpired}
+                />
               )}
             </div>
           </div>
@@ -310,6 +324,8 @@ export default async function DealDetailPage({ params }: DealPageProps) {
       <CommentsSection
         dealId={deal.id}
         initialComments={comments}
+        initialNextCursor={nextCommentsCursor}
+        initialTotalCount={totalCommentsCount}
         currentUserId={currentUser?.id ?? null}
       />
 
