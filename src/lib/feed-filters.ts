@@ -206,7 +206,8 @@ export interface FilterableDeal {
   createdAt: Date;
 }
 
-function normalize(value: string): string {
+/** Sans accents ni majuscules, pour comparer des textes saisis à la main. */
+export function normalize(value: string): string {
   return value
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")

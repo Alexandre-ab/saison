@@ -1,11 +1,12 @@
 import Link from "next/link";
-import { BadgeCheck, Bookmark, Plus, Sparkles } from "lucide-react";
+import { BadgeCheck, Bell, Bookmark, Plus, Sparkles } from "lucide-react";
 import { DealCard } from "@/components/deal-card";
 import { DeleteDealButton } from "@/components/delete-deal-button";
 import { EmailVerificationBanner } from "@/components/email-verification-banner";
 import { ProfileSizesEditor } from "@/components/profile-sizes-editor";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
+import { ALERTS_PATH } from "@/lib/alerts";
 import { isEmailVerified, requireUserForPage } from "@/lib/auth-helpers";
 import { getUserProfileData, getUserSizes } from "@/lib/deals-queries";
 import { cn } from "@/lib/utils";
@@ -103,6 +104,14 @@ export default async function ProfilePage({
           <span className="rounded-full bg-current/15 px-1.5 py-0.5 text-[11px] leading-none">
             {favoriteDeals.length}
           </span>
+        </Link>
+
+        <Link
+          href={ALERTS_PATH}
+          className="inline-flex min-h-11 items-center gap-2 rounded-full border border-input-border bg-surface px-4 text-xs font-medium text-muted transition-colors duration-150 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/60 focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:min-h-9"
+        >
+          <Bell className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+          Mes alertes
         </Link>
       </nav>
 

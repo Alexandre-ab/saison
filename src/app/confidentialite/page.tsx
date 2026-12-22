@@ -26,7 +26,8 @@ export default function ConfidentialitePage() {
           <li>
             <strong>Compte membre</strong> : pseudo, adresse e-mail et mot de
             passe haché (algorithme <code>scrypt</code> avec sel unique — jamais
-            stocké en clair), ainsi que vos tailles si vous les enregistrez.
+            stocké en clair), ainsi que vos tailles et vos alertes si vous en
+            enregistrez.
           </li>
           <li>
             <strong>Activité communautaire</strong> : bons plans publiés, votes,
@@ -38,8 +39,9 @@ export default function ConfidentialitePage() {
             adresse IP ni identifiant personnel).
           </li>
           <li>
-            <strong>E-mails de service</strong> : pour confirmer votre adresse ou
-            changer votre mot de passe, votre pseudo et votre adresse e-mail sont
+            <strong>E-mails de service</strong> : pour confirmer votre adresse,
+            changer votre mot de passe ou vous envoyer les alertes que vous avez
+            créées, votre pseudo et votre adresse e-mail sont
             transmis à notre prestataire d&apos;envoi, Resend. Aucun e-mail
             publicitaire n&apos;est envoyé.
           </li>

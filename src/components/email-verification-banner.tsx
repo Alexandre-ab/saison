@@ -7,7 +7,8 @@ import { cn, readApiError } from "@/lib/utils";
 
 type Feedback = { text: string; isError: boolean };
 
-export function EmailVerificationBanner() {
+/** `notice` : conséquence propre à la page, affichée avant la marche à suivre. */
+export function EmailVerificationBanner({ notice }: { notice?: string }) {
   const [pending, setPending] = useState(false);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
 
@@ -43,6 +44,7 @@ export function EmailVerificationBanner() {
             Adresse e-mail non vérifiée
           </h2>
           <p className="text-sm text-muted">
+            {notice && `${notice} `}
             Ouvre le lien reçu par e-mail pour la confirmer. Il est valable 1 heure.
           </p>
           <p

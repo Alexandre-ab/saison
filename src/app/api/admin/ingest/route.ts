@@ -121,6 +121,7 @@ export async function POST(request: Request) {
           ...item,
           shopUrl: cleanUrl,
           sizes: JSON.stringify(sizes),
+          // Jamais publiée ici : les alertes partent à la validation dans `/admin`
           status: "pending",
           source: "feed",
           authorId,

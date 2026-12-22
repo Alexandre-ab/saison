@@ -1,5 +1,7 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { isAdminUser } from "@/lib/admin";
+import { alertDealSelect } from "@/lib/alerts";
+import { notifyMatchingAlerts } from "@/lib/alerts-notify";
 import { getCurrentUser } from "@/lib/auth-helpers";
 import { createDealSchema } from "@/lib/deal-schemas";
 import { getUserFavoriteIds, getUserSizes, getUserVotesMap } from "@/lib/deals-queries";
@@ -178,8 +180,9 @@ export async function POST(request: Request) {
         authorId: user.id,
         status,
       },
-      select: { id: true },
+      select: alertDealSelect,
     });
+    if (status === "published") after(() => notifyMatchingAlerts([deal], prisma));
 
     return NextResponse.json({ id: deal.id, status }, { status: 201 });
   } catch {

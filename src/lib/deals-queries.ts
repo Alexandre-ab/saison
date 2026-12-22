@@ -1,3 +1,4 @@
+import { alertSelect, type AlertItem } from "@/lib/alerts";
 import { COMMENTS_PAGE_SIZE, type CommentsPage } from "@/lib/comment-schemas";
 import { getPrisma } from "@/lib/prisma";
 import { SIZES_BY_CATEGORY } from "@/lib/deals";
@@ -46,6 +47,16 @@ export async function getUserSizes(userId?: string): Promise<string[]> {
   const prisma = await getPrisma();
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { sizes: true } });
   return user ? parseUserSizes(user.sizes) : [];
+}
+
+/** Alertes du membre, de la plus récente à la plus ancienne. */
+export async function getUserAlerts(userId: string): Promise<AlertItem[]> {
+  const prisma = await getPrisma();
+  return prisma.alert.findMany({
+    where: { userId },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    select: alertSelect,
+  });
 }
 
 export async function getHomeFeedDeals(

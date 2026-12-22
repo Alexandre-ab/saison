@@ -3,7 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ getCloudflareEnv: vi.fn() }));
 vi.mock("@/lib/cloudflare", () => ({ getCloudflareEnv: mocks.getCloudflareEnv }));
 
-import { sendPasswordResetEmail, sendTransactionalEmail, sendVerificationEmail } from "./email";
+import {
+  sendAlertDigestEmail,
+  sendPasswordResetEmail,
+  sendTransactionalEmail,
+  sendVerificationEmail,
+} from "./email";
 
 const fetchMock = vi.fn();
 const errorLog = vi.spyOn(console, "error");
@@ -112,5 +117,42 @@ describe("modèles d'e-mails", () => {
     expect(text).toContain(name);
     expect(text).toContain(url);
     expect(text).toContain("1 heure");
+  });
+
+  it("alertes : une entrée par offre, HTML échappé et lien de gestion", async () => {
+    const deal = {
+      id: "d1",
+      title: `990v6 <script>`,
+      brand: "New Balance",
+      category: "sneakers",
+      sizes: '["41","42"]',
+      originalPriceCents: 20000,
+      promoPriceCents: 12000,
+      lowestPrice30dCents: 15000,
+      expiresAt: null,
+      status: "published",
+    };
+    const send = (deals: (typeof deal)[]) =>
+      sendAlertDigestEmail({ to: EMAIL.to, name, deals, baseUrl: "https://saison.example" });
+    expect(await send([deal, { ...deal, id: "d2", lowestPrice30dCents: 12000, sizes: "[]" }])).toEqual({ ok: true });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    const { to, subject, html, text } = sentBody();
+    expect(to).toEqual([EMAIL.to]);
+    expect(subject).toBe("2 nouvelles offres pour tes alertes — Saison");
+    expect(html).not.toMatch(/<img|<script/);
+    for (const content of [html, text]) {
+      expect(content).toContain("https://saison.example/deals/d1");
+      expect(content).toContain("https://saison.example/deals/d2");
+      expect(content).toContain("https://saison.example/profile/alertes");
+      expect(content).toMatch(/120\s€/);
+      expect(content).toMatch(/−20 % \(Prix le plus bas sur 30 jours : 150\s€\)/);
+      expect(content.match(/−\d+ %/g)).toHaveLength(1);
+      expect(content.match(/Tailles : 41, 42/g)).toHaveLength(1);
+    }
+
+    fetchMock.mockClear();
+    await send([deal]);
+    expect(sentBody().subject).toBe("Une nouvelle offre pour tes alertes — Saison");
   });
 });

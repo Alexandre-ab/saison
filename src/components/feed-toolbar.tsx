@@ -11,9 +11,10 @@ import {
 } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { LayoutGrid, List, Ruler, Search, SlidersHorizontal, X } from "lucide-react";
+import { Bell, LayoutGrid, List, Ruler, Search, SlidersHorizontal, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { buildAlertHref } from "@/lib/alerts";
 import {
   SORT_OPTIONS,
   buildFeedHref,
@@ -269,6 +270,8 @@ export function FeedToolbar({
     });
   }
 
+  const alertHref = buildAlertHref(filters);
+
   return (
     <div aria-busy={isPending}>
       {/* Ligne principale : recherche + tri coulissant + bouton filtres */}
@@ -496,8 +499,8 @@ export function FeedToolbar({
         </form>
       )}
 
-      {/* Puces de filtres actifs amovibles */}
-      {activeChips.length > 0 && (
+      {/* Puces de filtres actifs amovibles + alerte sur la recherche en cours */}
+      {(activeChips.length > 0 || alertHref) && (
         <div className="mt-3 flex flex-wrap items-center gap-2">
           {activeChips.map((chip) => (
             <Link
@@ -509,12 +512,23 @@ export function FeedToolbar({
               <X className="h-3.5 w-3.5 text-muted" strokeWidth={2} aria-hidden="true" />
             </Link>
           ))}
-          <Link
-            href="/"
-            className="px-1 py-1.5 text-xs font-medium text-muted underline underline-offset-4 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/60"
-          >
-            Tout réinitialiser
-          </Link>
+          {activeChips.length > 0 && (
+            <Link
+              href="/"
+              className="px-1 py-1.5 text-xs font-medium text-muted underline underline-offset-4 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/60"
+            >
+              Tout réinitialiser
+            </Link>
+          )}
+          {alertHref && (
+            <Link
+              href={alertHref}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-2 text-xs font-medium text-foreground transition-colors duration-150 hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/60 sm:min-h-9"
+            >
+              <Bell className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+              Créer une alerte
+            </Link>
+          )}
         </div>
       )}
     </div>

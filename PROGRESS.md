@@ -119,6 +119,14 @@
   - **API** (limitées par `RL_AUTH`) : `verify-email`, `resend-verification`, `forgot-password` (réponse toujours identique), `reset-password` ; l'inscription envoie le lien de confirmation.
   - **Pages** : `/forgot-password`, `/reset-password`, `/verify-email` (confirmation au clic), lien « Mot de passe oublié ? » sur `/login`, badge ou bandeau sur `/profile`. `/confidentialite` mentionne Resend.
   - Tests : `email.test.ts`, `auth-tokens.test.ts` (base SQLite temporaire). Parcours complet vérifié dans `workerd` sur une copie de la D1 locale, avec Resend simulé, et dans Chrome à 375 px. **Aucun e-mail réel envoyé, pas encore vérifié sur la prod.**
+- **ROADMAP V2 — Étape 8 : alertes modèle + taille + prix maximum** :
+  - **Schéma** : modèle `Alert` (migration `migrations/0010_alerts.sql`, appliquée en **local** uniquement), 20 alertes au plus par membre.
+  - **Correspondance** (`src/lib/alerts.ts`) : catégorie, marque, taille, prix maximum et mots-clés (tous présents, dans n'importe quel ordre), sans tenir compte des accents ni de la casse.
+  - **Envoi** (`src/lib/alerts-notify.ts`, `sendAlertDigestEmail`) : un e-mail groupé par membre, au plus un par heure toutes alertes confondues, uniquement aux adresses vérifiées. Une erreur n'affecte jamais la publication.
+  - **Déclenchement**, après la réponse (`after`) : publication directe (`POST /api/deals`) et validation dans `/admin`. `POST /api/admin/ingest` crée toujours des offres en attente : les alertes partent quand l'admin les publie. « Clore » ou republier une offre signalée ne relance pas les alertes.
+  - **API** : `GET` / `POST /api/profile/alerts`, `PATCH` / `DELETE /api/profile/alerts/[id]` (`404` si l'alerte appartient à un autre membre).
+  - **Pages** : `/profile/alertes` (formulaire prérempli par l'URL, pause, suppression confirmée, bandeau si l'adresse n'est pas vérifiée), lien dans `/profile`, « Créer une alerte » sous les filtres du fil. La connexion conserve les critères. `/confidentialite` mentionne les alertes.
+  - Tests : `alerts.test.ts`, `alerts-notify.test.ts` (base SQLite temporaire), `email.test.ts`. Parcours HTTP vérifié avec `next start` sur une copie de la D1 locale, Resend simulé ; envois simultanés vérifiés sur D1 local avec 230 membres. **Rendu non vérifié dans un navigateur, aucun e-mail réel envoyé, pas encore vérifié sur la prod.**
 
 ## Reste à faire (post-V1 / évolutions possibles)
 - Définir `ADMIN_EMAILS` en secret/variable sur Cloudflare Workers pour accéder à `/admin` en prod.
@@ -129,6 +137,7 @@
 - Appliquer `migrations/0007_user_sizes.sql` sur D1 distant **avant** de déployer l'étape 5 (sinon l'inscription, `/profile` et l'accueil des membres connectés échouent).
 - Appliquer `migrations/0008_lowest_price_30d.sql` sur D1 distant **avant** de déployer l'étape 6 (sinon l'accueil, les fiches, `/profile`, `/admin` et la publication échouent).
 - Appliquer `migrations/0009_auth_tokens.sql` sur D1 distant **avant** de déployer l'étape 7 (sinon l'inscription, `/profile` et le mot de passe oublié échouent).
+- Appliquer `migrations/0010_alerts.sql` sur D1 distant **avant** de déployer l'étape 8 (sinon `/profile/alertes` échoue et aucune alerte ne part).
 - **Activer l'envoi d'e-mails** : vérifier un domaine dont on est propriétaire sur Resend, puis définir `RESEND_API_KEY` et `EMAIL_FROM` sur le Worker. L'expéditeur par défaut `onboarding@resend.dev` n'écrit qu'à l'adresse du compte Resend, donc pas aux membres. Vérifier aussi `AUTH_URL` : les liens des e-mails en dépendent.
 - **Avant déploiement public : remplir `src/lib/legal-info.ts`** (nom, statut, SIRET, adresse, e-mail, directeur de la publication), à faire par le propriétaire. Tant que c'est vide, `/mentions-legales` affiche « À compléter dans src/lib/legal-info.ts ».
 - Mentions légales : la LCEN demande aussi le **téléphone** de l'éditeur et celui de l'hébergeur ; aucun champ n'existe encore. À confirmer sur Légifrance.
@@ -151,8 +160,13 @@
 - **Une décision admin efface les signalements** de l'offre (`PATCH /api/admin/deals/[id]/status`) : sinon une offre republiée serait masquée à nouveau dès le signalement suivant. « Clore » republie simplement une offre déjà en ligne.
 - **Vote écrit avant la température** dans `applyVote` : l'adaptateur Prisma pour D1 ignore les transactions (`rollback()` sans effet, vérifié en local). Un conflit arrête donc la suite avant de toucher à l'offre ; sur SQLite, le rollback est complet.
 - **E-mails envoyés après la réponse** (`after` de Next.js) à l'inscription et pour le mot de passe oublié : la durée de la réponse ne révèle pas si le compte existe. En contrepartie, un envoi raté n'est pas retenté (erreur dans les journaux du Worker) ; le membre peut redemander un lien.
+- **Heure d'envoi réservée avant l'e-mail** (`lastNotifiedAt`), puis annulée si rien n'est parti : deux publications simultanées n'envoient ainsi qu'un seul e-mail par membre.
 
 ## Problèmes connus
+- Les offres publiées dans l'heure qui suit un e-mail d'alerte ne sont jamais signalées au membre (indiqué sur `/profile/alertes`). Quand l'admin valide plusieurs offres d'affilée, seule la première déclenche donc un e-mail. Correctif possible : une file d'attente envoyée par une tâche planifiée.
+- Alertes : chaque membre prévenu coûte une requête D1 et un appel à Resend, l'un après l'autre. Le plan gratuit Cloudflare (50 par requête) serait atteint vers 20 à 40 membres pour une même offre ; les suivants ne seraient pas prévenus.
+- Supprimer l'alerte qui vient d'envoyer un e-mail efface aussi la trace du délai d'une heure. Seul le membre concerné peut alors recevoir un e-mail de plus.
+- Un membre est aussi prévenu de ses propres offres si elles correspondent à ses alertes.
 - Changer de mot de passe ne déconnecte pas les sessions déjà ouvertes (JWT sans état). Correctif possible : comparer la date du dernier changement dans le callback `jwt`.
 - Une adresse non vérifiée ne bloque rien : le membre peut publier, voter et commenter.
 - Un même compte peut recevoir jusqu'à 10 e-mails de réinitialisation par minute (limite `RL_AUTH`), et chaque demande annule le lien précédent. Un délai minimal entre deux envois serait plus sûr.
