@@ -5,6 +5,7 @@ import { adminGuard, hasIngestBearer, readJson } from "@/lib/admin-api";
 import { stripThirdPartyTracking } from "@/lib/affiliate";
 import { getCloudflareEnv } from "@/lib/cloudflare";
 import { ingestBatchSchema, isDiscountHighEnough, type IngestItem } from "@/lib/ingest";
+import { buildPricePoints } from "@/lib/price-history";
 import { getPrisma } from "@/lib/prisma";
 
 type PrismaClient = Awaited<ReturnType<typeof getPrisma>>;
@@ -136,6 +137,14 @@ export async function POST(request: Request) {
       }
       throw error;
     }
+  }
+
+  // Tous les produits du lot, y compris doublons et petites remises : c'est ce qui suit le prix réel.
+  // En dernier : un lot rejoué après une erreur ne compte pas deux fois.
+  try {
+    await prisma.pricePoint.createMany({ data: buildPricePoints(parsed.data.items, new Date()) });
+  } catch (error) {
+    console.error("Relevés de prix non enregistrés :", error);
   }
 
   return NextResponse.json({ created, skippedDuplicate, skippedLowDiscount });

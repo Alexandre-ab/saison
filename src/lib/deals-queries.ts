@@ -1,5 +1,11 @@
 import { alertSelect, type AlertItem } from "@/lib/alerts";
 import { COMMENTS_PAGE_SIZE, type CommentsPage } from "@/lib/comment-schemas";
+import {
+  buildPriceProductKey,
+  evaluatePriceHistory,
+  getPriceHistoryStart,
+  MAX_PRICE_POINTS_READ,
+} from "@/lib/price-history";
 import { getPrisma } from "@/lib/prisma";
 import { SIZES_BY_CATEGORY } from "@/lib/deals";
 import { FEED_PAGE_SIZE, hasActiveFeedFilters, type FeedFilters } from "@/lib/feed-filters";
@@ -188,6 +194,7 @@ export async function getDealDetail(
     select: {
       ...dealCardSelect,
       shopUrl: true,
+      externalId: true,
       status: true,
       source: true,
       author: {
@@ -199,7 +206,8 @@ export async function getDealDetail(
   // Offres en attente / rejetées : visibles uniquement par un admin
   if (!deal || (deal.status !== "published" && !isAdmin)) return null;
 
-  const [relatedRaw, commentsPage, favoriteIds, userVotes] = await Promise.all([
+  const productKey = buildPriceProductKey(deal);
+  const [relatedRaw, commentsPage, favoriteIds, userVotes, pricePoints] = await Promise.all([
     prisma.deal.findMany({
       where: {
         id: { not: deal.id },
@@ -213,6 +221,15 @@ export async function getDealDetail(
     getCommentsPage(deal.id),
     getUserFavoriteIds(currentUserId),
     getUserVotesMap(currentUserId),
+    productKey
+      ? prisma.pricePoint.findMany({
+          where: { productKey, recordedAt: { gte: getPriceHistoryStart(now) } },
+          // Les plus récents d'abord : la limite ne doit jamais écarter le dernier relevé
+          orderBy: { recordedAt: "desc" },
+          take: MAX_PRICE_POINTS_READ,
+          select: { priceCents: true, recordedAt: true },
+        })
+      : [],
   ]);
 
   const userVote: VoteValue | null = userVotes.get(deal.id) ?? null;
@@ -224,6 +241,7 @@ export async function getDealDetail(
   return {
     deal,
     related,
+    priceHistory: evaluatePriceHistory(deal.promoPriceCents, pricePoints, now),
     userVote,
     userVotes,
     comments: commentsPage.comments,

@@ -127,6 +127,12 @@
   - **API** : `GET` / `POST /api/profile/alerts`, `PATCH` / `DELETE /api/profile/alerts/[id]` (`404` si l'alerte appartient à un autre membre).
   - **Pages** : `/profile/alertes` (formulaire prérempli par l'URL, pause, suppression confirmée, bandeau si l'adresse n'est pas vérifiée), lien dans `/profile`, « Créer une alerte » sous les filtres du fil. La connexion conserve les critères. `/confidentialite` mentionne les alertes.
   - Tests : `alerts.test.ts`, `alerts-notify.test.ts` (base SQLite temporaire), `email.test.ts`. Parcours HTTP vérifié avec `next start` sur une copie de la D1 locale, Resend simulé ; envois simultanés vérifiés sur D1 local avec 230 membres. **Rendu non vérifié dans un navigateur, aucun e-mail réel envoyé, pas encore vérifié sur la prod.**
+- **ROADMAP V2 — Étape 9 : badge « Vrai prix » et historique de prix sur 30 jours** :
+  - **Schéma** : modèle `PricePoint` (migration `migrations/0011_price_points.sql`, appliquée en **local** uniquement). La clé produit est l'identifiant du flux, sinon l'URL marchande nettoyée.
+  - **Règle** (`src/lib/price-history.ts`) : moins de 2 relevés sur 30 jours → « Historique insuffisant » ; prix promo ≤ plus bas relevé → « Vrai prix » ; sinon → « Déjà vu moins cher ».
+  - **Relevés** : `POST /api/admin/ingest` en enregistre un par produit valide du lot, doublons et petites remises compris ; `POST /api/deals` enregistre le premier. Une erreur de relevé n'empêche ni l'import ni la publication.
+  - **Fiche** : section « Prix sur 30 jours » (`PriceHistoryCard`) avec courbe SVG dès 2 relevés, plus bas, plus haut et nombre de relevés ; badge « Vrai prix » près du prix si l'offre n'est pas expirée.
+  - Tests : `price-history.test.ts` (dont une base SQLite temporaire). Vérifié avec `next start` sur une copie de la D1 locale (3 imports de 100 produits, une publication, les 3 badges) et dans Chrome en thème clair, à 1280 et 500 px. **Mode sombre non vérifié à l'écran, pas encore vérifié sur la prod.**
 
 ## Reste à faire (post-V1 / évolutions possibles)
 - Définir `ADMIN_EMAILS` en secret/variable sur Cloudflare Workers pour accéder à `/admin` en prod.
@@ -138,6 +144,7 @@
 - Appliquer `migrations/0008_lowest_price_30d.sql` sur D1 distant **avant** de déployer l'étape 6 (sinon l'accueil, les fiches, `/profile`, `/admin` et la publication échouent).
 - Appliquer `migrations/0009_auth_tokens.sql` sur D1 distant **avant** de déployer l'étape 7 (sinon l'inscription, `/profile` et le mot de passe oublié échouent).
 - Appliquer `migrations/0010_alerts.sql` sur D1 distant **avant** de déployer l'étape 8 (sinon `/profile/alertes` échoue et aucune alerte ne part).
+- Appliquer `migrations/0011_price_points.sql` sur D1 distant **avant** de déployer l'étape 9 (sinon toutes les fiches échouent et aucun prix n'est relevé).
 - **Activer l'envoi d'e-mails** : vérifier un domaine dont on est propriétaire sur Resend, puis définir `RESEND_API_KEY` et `EMAIL_FROM` sur le Worker. L'expéditeur par défaut `onboarding@resend.dev` n'écrit qu'à l'adresse du compte Resend, donc pas aux membres. Vérifier aussi `AUTH_URL` : les liens des e-mails en dépendent.
 - **Avant déploiement public : remplir `src/lib/legal-info.ts`** (nom, statut, SIRET, adresse, e-mail, directeur de la publication), à faire par le propriétaire. Tant que c'est vide, `/mentions-legales` affiche « À compléter dans src/lib/legal-info.ts ».
 - Mentions légales : la LCEN demande aussi le **téléphone** de l'éditeur et celui de l'hébergeur ; aucun champ n'existe encore. À confirmer sur Légifrance.
@@ -161,8 +168,14 @@
 - **Vote écrit avant la température** dans `applyVote` : l'adaptateur Prisma pour D1 ignore les transactions (`rollback()` sans effet, vérifié en local). Un conflit arrête donc la suite avant de toucher à l'offre ; sur SQLite, le rollback est complet.
 - **E-mails envoyés après la réponse** (`after` de Next.js) à l'inscription et pour le mot de passe oublié : la durée de la réponse ne révèle pas si le compte existe. En contrepartie, un envoi raté n'est pas retenté (erreur dans les journaux du Worker) ; le membre peut redemander un lien.
 - **Heure d'envoi réservée avant l'e-mail** (`lastNotifiedAt`), puis annulée si rien n'est parti : deux publications simultanées n'envoient ainsi qu'un seul e-mail par membre.
+- **240 relevés lus au plus par fiche**, les plus récents d'abord : une synchro toutes les 6 h en produit 120 en 30 jours. Une limite de 90 aurait ignoré une partie de la période, donc peut-être le prix le plus bas.
 
 ## Problèmes connus
+- « Vrai prix » compte des relevés, pas des jours : deux imports à quelques minutes d'intervalle, ou deux publications du même lien par des membres, suffisent. Correctif possible : exiger des relevés sur au moins 2 jours différents et ne pas compter les prix déclarés par les membres.
+- Le prix d'une offre n'est pas mis à jour quand le flux change : si le prix remonte chez le marchand, l'ancien prix reste affiché, avec « Vrai prix ».
+- Le « prix le plus bas sur 30 jours » saisi par l'auteur n'entre pas dans le calcul du badge.
+- Une offre de membre (clé URL) ne profite pas des relevés d'un flux (clé identifiant) pour le même produit. Deux URL identiques sur leurs 240 premiers caractères partagent le même historique.
+- `PricePoint` n'est jamais purgé et chaque import écrit une ligne par produit : avec un gros flux synchronisé toutes les 6 h, surveiller le quota d'écritures D1 du plan gratuit et prévoir une purge au-delà de 30 jours.
 - Les offres publiées dans l'heure qui suit un e-mail d'alerte ne sont jamais signalées au membre (indiqué sur `/profile/alertes`). Quand l'admin valide plusieurs offres d'affilée, seule la première déclenche donc un e-mail. Correctif possible : une file d'attente envoyée par une tâche planifiée.
 - Alertes : chaque membre prévenu coûte une requête D1 et un appel à Resend, l'un après l'autre. Le plan gratuit Cloudflare (50 par requête) serait atteint vers 20 à 40 membres pour une même offre ; les suivants ne seraient pas prévenus.
 - Supprimer l'alerte qui vient d'envoyer un e-mail efface aussi la trace du délai d'une heure. Seul le membre concerné peut alors recevoir un e-mail de plus.

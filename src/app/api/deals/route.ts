@@ -8,6 +8,7 @@ import { getUserFavoriteIds, getUserSizes, getUserVotesMap } from "@/lib/deals-q
 import { FEED_PAGE_SIZE, parseFeedFilters } from "@/lib/feed-filters";
 import { parseFeedCursor, queryFeedDealsPage, serializeFeedPage } from "@/lib/feed-sql";
 import { getInitialDealStatus } from "@/lib/moderation";
+import { buildPricePoints } from "@/lib/price-history";
 import { getPrisma } from "@/lib/prisma";
 import { enforceRateLimit, getClientIp, getClientRateLimitKey } from "@/lib/rate-limit";
 import { TURNSTILE_ERROR, verifyTurnstileToken } from "@/lib/turnstile";
@@ -182,6 +183,11 @@ export async function POST(request: Request) {
       },
       select: alertDealSelect,
     });
+    try {
+      await prisma.pricePoint.createMany({ data: buildPricePoints([parsed.data], new Date()) });
+    } catch (error) {
+      console.error("Relevé de prix non enregistré :", error);
+    }
     if (status === "published") after(() => notifyMatchingAlerts([deal], prisma));
 
     return NextResponse.json({ id: deal.id, status }, { status: 201 });

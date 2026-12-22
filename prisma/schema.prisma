@@ -182,6 +182,16 @@ model OutboundClick {
   @@index([createdAt])
 }
 
+/// Relevé de prix daté : `productKey` relie les relevés d'un même produit (`src/lib/price-history.ts`).
+model PricePoint {
+  id         String   @id @default(cuid())
+  productKey String
+  priceCents Int
+  recordedAt DateTime @default(now())
+
+  @@index([productKey, recordedAt])
+}
+
 model FeedSource {
   id           String    @id @default(cuid())
   name         String

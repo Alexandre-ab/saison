@@ -9,6 +9,7 @@ import { DealCard } from "@/components/deal-card";
 import { DeleteDealButton } from "@/components/delete-deal-button";
 import { ExpirationBadge } from "@/components/expiration-badge";
 import { FavoriteButton } from "@/components/favorite-button";
+import { PriceHistoryCard, VerifiedPriceBadge } from "@/components/price-history-card";
 import { ReferencePrice } from "@/components/reference-price";
 import { ReportDealButton } from "@/components/report-deal-button";
 import { TemperatureOrb } from "@/components/temperature-orb";
@@ -89,6 +90,7 @@ export default async function DealDetailPage({ params }: DealPageProps) {
   const {
     deal,
     related,
+    priceHistory,
     userVote,
     userVotes,
     comments,
@@ -210,9 +212,14 @@ export default async function DealDetailPage({ params }: DealPageProps) {
             {/* Bloc prix comparateur + votes */}
             <div className="space-y-4 border-y border-border/80 py-5">
               <div className="space-y-1">
-                <p className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
-                  {formatPriceEur(deal.promoPriceCents)}
-                </p>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <p className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
+                    {formatPriceEur(deal.promoPriceCents)}
+                  </p>
+                  {priceHistory.status === "verified" && !expiration.isExpired && (
+                    <VerifiedPriceBadge />
+                  )}
+                </div>
 
                 {pricing.savingsCents > 0 && (
                   <p className="text-xs text-muted">
@@ -239,6 +246,8 @@ export default async function DealDetailPage({ params }: DealPageProps) {
                 isExpired={expiration.isExpired}
               />
             </div>
+
+            <PriceHistoryCard history={priceHistory} />
 
             {/* Tailles disponibles */}
             {sizes.length > 0 && (
