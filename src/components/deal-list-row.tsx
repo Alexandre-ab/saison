@@ -30,6 +30,7 @@ interface DealListRowProps {
   isAuthenticated: boolean;
   initialUserVote: VoteValue | null;
   callbackUrl?: string;
+  onTemperatureChange?: (dealId: string, temperature: number) => void;
 }
 
 export function DealListRow({
@@ -39,13 +40,14 @@ export function DealListRow({
   isAuthenticated,
   initialUserVote,
   callbackUrl,
+  onTemperatureChange,
 }: DealListRowProps) {
   const pricing = getDealPricing(deal);
   const expiration = getExpirationInfo(deal.expiresAt, now);
   const merchant = getMerchantDisplayName(deal.shopUrl);
   const safeShopUrl = getSafeExternalUrl(deal.shopUrl);
   const sizes = deal.sizes ? parseSizes(deal.sizes) : [];
-  const comments = deal._count?.comments ?? 0;
+  const comments = deal.commentsCount;
   const dealHref = `/deals/${deal.id}`;
 
   return (
@@ -147,6 +149,7 @@ export function DealListRow({
               isExpired={expiration.isExpired}
               variant="row"
               callbackUrl={callbackUrl}
+              onTemperatureChange={onTemperatureChange}
             />
             <FavoriteButton
               dealId={deal.id}

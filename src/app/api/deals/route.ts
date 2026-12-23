@@ -1,5 +1,6 @@
 import { after, NextResponse } from "next/server";
 import { isAdminUser } from "@/lib/admin";
+import { computeShopUrlKey } from "@/lib/affiliate";
 import { alertDealSelect } from "@/lib/alerts";
 import { notifyMatchingAlerts } from "@/lib/alerts-notify";
 import { getCurrentUser } from "@/lib/auth-helpers";
@@ -196,6 +197,7 @@ export async function POST(request: Request) {
         promoPriceCents: parsed.data.promoPriceCents,
         lowestPrice30dCents: parsed.data.lowestPrice30dCents,
         shopUrl: parsed.data.shopUrl,
+        shopUrlKey: computeShopUrlKey(parsed.data.shopUrl),
         promoCode: parsed.data.promoCode,
         imageUrl: savedImage.publicUrl,
         expiresAt: parsed.data.expiresAt,

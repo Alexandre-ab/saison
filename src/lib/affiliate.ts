@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { getSafeExternalUrl } from "@/lib/deals";
 
 export type AffiliateNetwork = "awin" | "skimlinks" | "utm" | "custom";
@@ -77,6 +78,12 @@ export function stripThirdPartyTracking(rawUrl: string): string | null {
     }
   }
   return url.toString();
+}
+
+/** Empreinte SHA-256 de l'URL nettoyée : une URL longue se compare ainsi par égalité, sans `LIKE`. */
+export function computeShopUrlKey(rawUrl: string): string | null {
+  const cleanUrl = stripThirdPartyTracking(rawUrl);
+  return cleanUrl && createHash("sha256").update(cleanUrl).digest("hex");
 }
 
 function wrapSkimlinks(

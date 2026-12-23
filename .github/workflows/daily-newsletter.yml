@@ -19,7 +19,9 @@ jobs:
       SAISON_URL: ${{ secrets.SAISON_URL }}
       INGEST_SECRET: ${{ secrets.INGEST_SECRET }}
     steps:
-      # Chaque appel sert un lot d'abonnés : on recommence tant que des e-mails partent
+      # Chaque appel sert un lot de 20 abonnés, ceux en échec passant en fin de file. On recommence
+      # tant qu'il en reste, jusqu'à 100 lots, sauf si plus rien ne se passe ou si tous ceux qui
+      # restent viennent d'échouer.
       - name: Envoyer la newsletter
         run: |
           if [ -z "$SAISON_URL" ] || [ -z "$INGEST_SECRET" ]; then
@@ -27,16 +29,20 @@ jobs:
             exit 0
           fi
 
-          failed=0
+          remaining=0
+          failed_in_a_row=0
           for _ in $(seq 1 100); do
             report=$(curl --fail-with-body --silent --show-error --max-time 300 \
               -X POST "$SAISON_URL/api/admin/send-newsletter" \
               -H "Authorization: Bearer $INGEST_SECRET") || { echo "$report"; exit 1; }
             echo "$report"
-            failed=$((failed + $(jq '.failed' <<< "$report")))
-            [ "$(jq '.sent' <<< "$report")" -gt 0 ] || break
+            read -r sent failed remaining < <(jq -r '"\(.sent) \(.failed) \(.remaining)"' <<< "$report")
+            [ "$remaining" -gt 0 ] || break
+            [ "$((sent + failed))" -gt 0 ] || break
+            if [ "$sent" -gt 0 ]; then failed_in_a_row=0; else failed_in_a_row=$((failed_in_a_row + failed)); fi
+            [ "$failed_in_a_row" -lt "$remaining" ] || break
           done
 
-          if [ "$failed" -gt 0 ]; then
-            echo "::warning::$failed envoi(s) en échec (voir les journaux du Worker)."
+          if [ "$remaining" -gt 0 ]; then
+            echo "::warning::$remaining abonné(s) non servi(s) (voir les journaux du Worker)."
           fi

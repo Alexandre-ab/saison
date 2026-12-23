@@ -11,7 +11,7 @@ export const NEWSLETTER_CONFIRM_TTL_MS = 24 * 60 * 60 * 1000;
 /** Moins de 24 h : une tâche quotidienne lancée un peu plus tôt que la veille ne saute personne. */
 export const NEWSLETTER_MIN_INTERVAL_MS = 20 * 60 * 60 * 1000;
 export const NEWSLETTER_DEALS_COUNT = 10;
-/** Deux requêtes D1 au plus par abonné, et le plan gratuit Cloudflare en accepte 50 par appel. */
+/** Deux requêtes D1 au plus par abonné et quatre par lot, or le plan gratuit Cloudflare en accepte 50 par appel. */
 export const NEWSLETTER_BATCH_SIZE = 20;
 
 /** Même réponse que l'adresse soit déjà inscrite ou non. */
@@ -151,9 +151,11 @@ export interface NewsletterReport {
   /** Abonnés déjà servis il y a moins de 20 h, pris par un envoi simultané ou e-mails désactivés. */
   skipped: number;
   failed: number;
+  /** Abonnés confirmés encore à servir aujourd'hui, adresses en échec comprises. */
+  remaining: number;
 }
 
-/** Envoie la sélection du jour à 20 abonnés au plus : à rappeler tant que `sent` n'est pas nul. */
+/** Envoie la sélection du jour à 20 abonnés au plus : à rappeler tant que `remaining` n'est pas nul. */
 export async function sendDailyNewsletter(
   prisma: PrismaClient,
   baseUrl: string,
@@ -166,7 +168,7 @@ export async function sendDailyNewsletter(
     take: NEWSLETTER_DEALS_COUNT,
     select: alertDealSelect,
   });
-  const report: NewsletterReport = { dealsCount: deals.length, sent: 0, skipped: 0, failed: 0 };
+  const report: NewsletterReport = { dealsCount: deals.length, sent: 0, skipped: 0, failed: 0, remaining: 0 };
   if (deals.length === 0) return report;
 
   const eligible = buildEligibleSubscriberWhere(now);
@@ -219,5 +221,6 @@ export async function sendDailyNewsletter(
       console.error(`[newsletter] Envoi impossible (${err instanceof Error ? err.name : "erreur inconnue"})`);
     }
   }
+  report.remaining = await prisma.newsletterSubscriber.count({ where: eligible });
   return report;
 }

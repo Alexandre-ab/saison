@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildAffiliateUrl,
+  computeShopUrlKey,
   domainMatches,
   findMatchingProgram,
   isLikelyBot,
@@ -48,6 +49,28 @@ describe("stripThirdPartyTracking", () => {
 
   it("rejette les schémas dangereux", () => {
     expect(stripThirdPartyTracking("javascript:alert(1)")).toBeNull();
+  });
+});
+
+describe("computeShopUrlKey", () => {
+  const url = `https://www.zalando.fr/${"sneaker-".repeat(20)}.html?size=42`;
+
+  it("donne la même empreinte à une même URL, tags de suivi compris ou non", () => {
+    const key = computeShopUrlKey(url);
+    expect(key).toMatch(/^[0-9a-f]{64}$/);
+    expect(computeShopUrlKey(`${url}&utm_source=spam&tag=user-21`)).toBe(key);
+    expect(computeShopUrlKey("https://example.com/")).toBe(
+      "0f115db062b7c0dd030b16878c99dea5c354b49dc37b38eb8846179c7783e9d7"
+    );
+  });
+
+  it("distingue deux URL qui ne diffèrent qu'à la fin", () => {
+    expect(computeShopUrlKey(url)).not.toBe(computeShopUrlKey(url.replace("size=42", "size=43")));
+  });
+
+  it("renvoie null si l'URL est refusée", () => {
+    expect(computeShopUrlKey("javascript:alert(1)")).toBeNull();
+    expect(computeShopUrlKey("pas une url")).toBeNull();
   });
 });
 

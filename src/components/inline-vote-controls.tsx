@@ -16,6 +16,7 @@ interface InlineVoteControlsProps {
   variant?: "compact" | "row";
   showOrb?: boolean;
   callbackUrl?: string;
+  /** Si fourni, le parent met l'affichage à jour lui-même : la page n'est pas rechargée après un vote. */
   onTemperatureChange?: (dealId: string, temperature: number) => void;
   className?: string;
 }
@@ -40,8 +41,20 @@ export function InlineVoteControls({
   const inFlightRef = useRef(false);
   const [temperature, setTemperature] = useState(initialTemperature);
   const [userVote, setUserVote] = useState<VoteValue | null>(initialUserVote);
+  const [syncedTemperature, setSyncedTemperature] = useState(initialTemperature);
+  const [syncedUserVote, setSyncedUserVote] = useState(initialUserVote);
   const [pending, setPending] = useState(false);
   const [status, setStatus] = useState("");
+
+  // Séparément : une nouvelle température après un vote ne doit pas rétablir l'ancien `initialUserVote`
+  if (syncedTemperature !== initialTemperature) {
+    setSyncedTemperature(initialTemperature);
+    setTemperature(initialTemperature);
+  }
+  if (syncedUserVote !== initialUserVote) {
+    setSyncedUserVote(initialUserVote);
+    setUserVote(initialUserVote);
+  }
 
   const orb = showOrb ? <TemperatureOrb score={temperature} /> : null;
 
@@ -88,10 +101,10 @@ export function InlineVoteControls({
       }
 
       setTemperature(data.temperature);
-      onTemperatureChange?.(dealId, data.temperature);
       setUserVote(data.userVote ?? null);
       setStatus("Vote enregistré.");
-      router.refresh();
+      if (onTemperatureChange) onTemperatureChange(dealId, data.temperature);
+      else router.refresh();
     } catch {
       setStatus("Erreur réseau. Réessaie.");
     } finally {

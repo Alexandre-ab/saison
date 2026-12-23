@@ -14,7 +14,8 @@ import { parseFeedRecords } from "../src/lib/feed-csv";
 import { isSafeFeedUrl } from "../src/lib/feed-source-schemas";
 import { MIN_FEED_DISCOUNT_PERCENT, prepareFeedItems } from "../src/lib/ingest";
 
-const BATCH_SIZE = 50;
+// Un lot = une requête D1 par offre et une image à copier : 10 respecte les deux plafonds du plan gratuit
+const BATCH_SIZE = 10;
 const MAX_DOWNLOAD_BYTES = 100 * 1024 * 1024;
 const MAX_DECOMPRESSED_BYTES = 512 * 1024 * 1024;
 const MAX_REDIRECTS = 3;

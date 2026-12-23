@@ -53,6 +53,25 @@ async function getReportedDeals() {
     }));
 }
 
+/** Offres les plus cliquées, de la première à la dernière : seules ces offres sont lues. */
+async function getTopClickedDeals() {
+  const prisma = await getPrisma();
+  const top = await prisma.outboundClick.groupBy({
+    by: ["dealId"],
+    _count: { dealId: true },
+    orderBy: { _count: { dealId: "desc" } },
+    take: TOP_LIMIT,
+  });
+  const deals = await prisma.deal.findMany({
+    where: { id: { in: top.map((row) => row.dealId) } },
+    select: { id: true, title: true, brand: true, shopUrl: true },
+  });
+  const clicksById = new Map(top.map((row) => [row.dealId, row._count.dealId]));
+  return deals
+    .map((deal) => ({ ...deal, clicks: clicksById.get(deal.id) ?? 0 }))
+    .sort((a, b) => b.clicks - a.clicks);
+}
+
 export async function getAdminDashboardData() {
   const prisma = await getPrisma();
   const now = Date.now();
@@ -61,7 +80,7 @@ export async function getAdminDashboardData() {
     clicksLast7Days,
     clicksLast30Days,
     clicksTotal,
-    clickedDeals,
+    topDeals,
     merchants,
     pendingDeals,
     feedPublished,
@@ -71,10 +90,7 @@ export async function getAdminDashboardData() {
     prisma.outboundClick.count({ where: { createdAt: { gte: new Date(now - 7 * DAY_MS) } } }),
     prisma.outboundClick.count({ where: { createdAt: { gte: new Date(now - 30 * DAY_MS) } } }),
     prisma.outboundClick.count(),
-    prisma.deal.findMany({
-      where: { clicks: { some: {} } },
-      select: { id: true, title: true, brand: true, shopUrl: true, _count: { select: { clicks: true } } },
-    }),
+    getTopClickedDeals(),
     prisma.merchantProgram.findMany({ orderBy: { createdAt: "desc" } }),
     prisma.deal.findMany({
       where: { status: "pending" },
@@ -87,12 +103,9 @@ export async function getAdminDashboardData() {
     getReportedDeals(),
   ]);
 
-  const dealRows = clickedDeals.map(({ _count, ...deal }) => ({ ...deal, clicks: _count.clicks }));
-
-  const topDeals = [...dealRows].sort((a, b) => b.clicks - a.clicks).slice(0, TOP_LIMIT);
-
+  // Boutiques de ces 10 offres seulement, pas de tous les clics
   const clicksByDomain = new Map<string, number>();
-  for (const row of dealRows) {
+  for (const row of topDeals) {
     const domain = extractShopDomain(row.shopUrl);
     if (domain) clicksByDomain.set(domain, (clicksByDomain.get(domain) ?? 0) + row.clicks);
   }
@@ -103,8 +116,7 @@ export async function getAdminDashboardData() {
       clicks,
       hasProgram: merchants.some((m) => m.active && domainMatches(domain, m.domain)),
     }))
-    .sort((a, b) => b.clicks - a.clicks)
-    .slice(0, TOP_LIMIT);
+    .sort((a, b) => b.clicks - a.clicks);
 
   return {
     clicks: { last7Days: clicksLast7Days, last30Days: clicksLast30Days, total: clicksTotal },

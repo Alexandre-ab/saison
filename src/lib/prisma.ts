@@ -1,5 +1,6 @@
 import { PrismaD1 } from "@prisma/adapter-d1";
 import { PrismaClient } from "@prisma/client";
+import { cache } from "react";
 import { getCloudflareEnv } from "@/lib/cloudflare";
 
 const globalForPrisma = globalThis as unknown as {
@@ -13,10 +14,11 @@ function getLocalPrisma(): PrismaClient {
   return globalForPrisma.prisma;
 }
 
-export async function getPrisma(): Promise<PrismaClient> {
+/** Un seul client par rendu de page. Hors rendu React (routes API, tests), `cache` n'a pas d'effet. */
+export const getPrisma = cache(async (): Promise<PrismaClient> => {
   const env = await getCloudflareEnv();
   if (env?.DB) {
     return new PrismaClient({ adapter: new PrismaD1(env.DB) });
   }
   return getLocalPrisma();
-}
+});

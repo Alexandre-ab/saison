@@ -140,7 +140,7 @@ export default async function AdminPage() {
           )}
         </Section>
 
-        <Section title="Boutiques les plus cliquées" hint="Repère les marchands à signer en direct.">
+        <Section title="Boutiques les plus cliquées" hint="Boutiques de ces 10 offres : repère les marchands à signer en direct.">
           {topDomains.length === 0 ? (
             <EmptyState>Aucune boutique cliquée pour l&apos;instant.</EmptyState>
           ) : (

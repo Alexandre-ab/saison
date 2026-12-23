@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth-helpers";
+import { deleteComment } from "@/lib/comment-db";
 import { getPrisma } from "@/lib/prisma";
 
 export async function DELETE(
@@ -12,24 +13,10 @@ export async function DELETE(
   }
 
   const { commentId } = await context.params;
-  const prisma = await getPrisma();
+  const result = await deleteComment(await getPrisma(), { commentId, userId: user.id });
+  if (result === "deleted") return NextResponse.json({ ok: true });
 
-  const deleted = await prisma.comment.deleteMany({
-    where: { id: commentId, userId: user.id },
-  });
-
-  // D1 compte aussi les réponses supprimées en cascade : le total peut dépasser 1
-  if (deleted.count > 0) {
-    return NextResponse.json({ ok: true });
-  }
-
-  const exists = await prisma.comment.findUnique({
-    where: { id: commentId },
-    select: { id: true },
-  });
-
-  return NextResponse.json(
-    { error: exists ? "Action non autorisée." : "Commentaire introuvable." },
-    { status: exists ? 403 : 404 }
-  );
+  return result === "forbidden"
+    ? NextResponse.json({ error: "Action non autorisée." }, { status: 403 })
+    : NextResponse.json({ error: "Commentaire introuvable." }, { status: 404 });
 }

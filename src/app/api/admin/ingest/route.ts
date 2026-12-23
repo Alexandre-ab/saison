@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { getAdminUser, parseAdminEmails } from "@/lib/admin";
 import { adminGuard, hasIngestBearer, readJson } from "@/lib/admin-api";
-import { stripThirdPartyTracking } from "@/lib/affiliate";
+import { computeShopUrlKey, stripThirdPartyTracking } from "@/lib/affiliate";
 import { getCloudflareEnv } from "@/lib/cloudflare";
 import { MAX_FEED_IMAGE_COPIES, mirrorFeedImageToStorage } from "@/lib/feed-image";
 import { isSafeFeedUrl } from "@/lib/feed-source-schemas";
@@ -13,18 +13,14 @@ import { removeUploadedImage } from "@/lib/upload";
 
 type PrismaClient = Awaited<ReturnType<typeof getPrisma>>;
 
-// D1 limite le nombre de paramètres liés par requête : on interroge par petits paquets
+type Candidate = IngestItem & { cleanUrl: string; shopUrlKey: string };
+
+// 3 paramètres par offre, et D1 en accepte 100 au plus par requête
 const LOOKUP_CHUNK = 25;
 
-/** URL sans paramètres de requête, pour présélectionner les doublons en SQL. */
-function urlBase(cleanUrl: string): string {
-  const url = new URL(cleanUrl);
-  return `${url.origin}${url.pathname}`;
-}
-
-async function findExistingKeys(prisma: PrismaClient, items: (IngestItem & { cleanUrl: string })[]) {
+async function findExistingKeys(prisma: PrismaClient, items: Candidate[]) {
   const externalIds = new Set<string>();
-  const cleanUrls = new Set<string>();
+  const shopUrlKeys = new Set<string>();
 
   for (let i = 0; i < items.length; i += LOOKUP_CHUNK) {
     const chunk = items.slice(i, i + LOOKUP_CHUNK);
@@ -32,20 +28,20 @@ async function findExistingKeys(prisma: PrismaClient, items: (IngestItem & { cle
       where: {
         OR: [
           { externalId: { in: chunk.map((item) => item.externalId) } },
-          ...Array.from(new Set(chunk.map((item) => urlBase(item.cleanUrl)))).map((base) => ({
-            shopUrl: { startsWith: base },
-          })),
+          { shopUrlKey: { in: chunk.map((item) => item.shopUrlKey) } },
+          // Offres antérieures à la migration 0015, sans empreinte
+          { shopUrlKey: null, shopUrl: { in: chunk.map((item) => item.cleanUrl) } },
         ],
       },
-      select: { externalId: true, shopUrl: true },
+      select: { externalId: true, shopUrl: true, shopUrlKey: true },
     });
     for (const row of rows) {
       if (row.externalId) externalIds.add(row.externalId);
-      const clean = stripThirdPartyTracking(row.shopUrl);
-      if (clean) cleanUrls.add(clean);
+      const shopUrlKey = row.shopUrlKey ?? computeShopUrlKey(row.shopUrl);
+      if (shopUrlKey) shopUrlKeys.add(shopUrlKey);
     }
   }
-  return { externalIds, cleanUrls };
+  return { externalIds, shopUrlKeys };
 }
 
 /** Auteur éditorial : admin connecté, sinon premier e-mail ADMIN_EMAILS en base, sinon premier compte. */
@@ -86,14 +82,15 @@ export async function POST(request: Request) {
   }
 
   let skippedLowDiscount = 0;
-  const candidates: (IngestItem & { cleanUrl: string })[] = [];
+  const candidates: Candidate[] = [];
   for (const item of parsed.data.items) {
     if (!isDiscountHighEnough(item, parsed.data.minDiscount)) {
       skippedLowDiscount++;
       continue;
     }
     const cleanUrl = stripThirdPartyTracking(item.shopUrl);
-    if (cleanUrl) candidates.push({ ...item, cleanUrl });
+    const shopUrlKey = computeShopUrlKey(item.shopUrl);
+    if (cleanUrl && shopUrlKey) candidates.push({ ...item, cleanUrl, shopUrlKey });
   }
 
   const prisma = await getPrisma();
@@ -112,13 +109,13 @@ export async function POST(request: Request) {
   let imageCopies = 0;
 
   for (const { cleanUrl, sizes, ...item } of candidates) {
-    if (existing.externalIds.has(item.externalId) || existing.cleanUrls.has(cleanUrl)) {
+    if (existing.externalIds.has(item.externalId) || existing.shopUrlKeys.has(item.shopUrlKey)) {
       skippedDuplicate++;
       continue;
     }
     // Doublons internes au lot
     existing.externalIds.add(item.externalId);
-    existing.cleanUrls.add(cleanUrl);
+    existing.shopUrlKeys.add(item.shopUrlKey);
 
     // Tentatives comptées, réussies ou non : chacune consomme des sous-requêtes
     const canCopyImage = imageCopies < MAX_FEED_IMAGE_COPIES && isSafeFeedUrl(item.imageUrl);

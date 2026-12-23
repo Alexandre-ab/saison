@@ -15,6 +15,9 @@ import { buildDealBaseWhere, dealCardSelect, queryFeedDealsPage } from "@/lib/fe
 import { parseUserSizes, resolveEffectiveUserSizes } from "@/lib/user-sizes";
 import { type VoteValue } from "@/lib/vote-schemas";
 
+/** Offres et favoris affichés au plus dans le profil, les plus récents d'abord. */
+const PROFILE_DEALS_MAX = 100;
+
 /** Favoris de l'utilisateur, limités à `dealIds` si fourni. */
 export async function getUserFavoriteIds(
   userId?: string,
@@ -221,7 +224,7 @@ export async function getDealDetail(
   if (!deal || (deal.status !== "published" && !isAdmin)) return null;
 
   const productKey = buildPriceProductKey(deal);
-  const [relatedRaw, commentThreads, favoriteIds, userVotes, pricePoints] = await Promise.all([
+  const [relatedRaw, commentThreads, pricePoints] = await Promise.all([
     prisma.deal.findMany({
       where: {
         id: { not: deal.id },
@@ -233,8 +236,6 @@ export async function getDealDetail(
       select: dealCardSelect,
     }),
     findCommentThreads(prisma, deal.id),
-    getUserFavoriteIds(currentUserId),
-    getUserVotesMap(currentUserId),
     productKey
       ? prisma.pricePoint.findMany({
           where: { productKey, recordedAt: { gte: getPriceHistoryStart(now) } },
@@ -246,27 +247,30 @@ export async function getDealDetail(
       : [],
   ]);
 
-  // Auteur de l'offre, des commentaires et des réponses : une seule lecture pour toute la page
-  const reputations = await getUsersReputationMap(prisma, [deal.author.id, ...commentThreads.authorIds]);
-
-  const userVote: VoteValue | null = userVotes.get(deal.id) ?? null;
-
   const sameCategory = relatedRaw.filter((d) => d.category === deal.category);
   const others = relatedRaw.filter((d) => d.category !== deal.category);
   const related = [...sameCategory, ...others].slice(0, 4);
+
+  const dealIds = [deal.id, ...related.map((item) => item.id)];
+  const [favoriteIds, userVotes, reputations] = await Promise.all([
+    getUserFavoriteIds(currentUserId, dealIds),
+    getUserVotesMap(currentUserId, dealIds),
+    // Auteur de l'offre, des commentaires et des réponses : une seule lecture pour toute la page
+    getUsersReputationMap(prisma, [deal.author.id, ...commentThreads.authorIds]),
+  ]);
 
   return {
     deal,
     authorReputation: reputations.get(deal.author.id) ?? getReputation(0),
     related,
     priceHistory: evaluatePriceHistory(deal.promoPriceCents, pricePoints, now),
-    userVote,
+    userVote: userVotes.get(deal.id) ?? null,
     userVotes,
     comments: commentThreads.threads.map((thread) => toCommentItem(thread, reputations)),
     // La suite n'est servie que pour les offres publiées (`GET /api/deals/[id]/comments`)
     nextCommentsCursor: deal.status === "published" ? commentThreads.nextCursor : null,
     // Commentaires principaux et réponses
-    totalCommentsCount: deal._count.comments,
+    totalCommentsCount: deal.commentsCount,
     isFavorited: favoriteIds.has(deal.id),
     favoriteIds,
     now,
@@ -280,11 +284,13 @@ export async function getUserProfileData(userId: string) {
     prisma.deal.findMany({
       where: { authorId: userId, status: "published" },
       orderBy: { createdAt: "desc" },
+      take: PROFILE_DEALS_MAX,
       select: dealCardSelect,
     }),
     prisma.favorite.findMany({
       where: { userId, deal: { status: "published" } },
       orderBy: { createdAt: "desc" },
+      take: PROFILE_DEALS_MAX,
       select: { deal: { select: dealCardSelect } },
     }),
     getUserVotesMap(userId),

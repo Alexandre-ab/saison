@@ -83,7 +83,14 @@ export async function createComment(
 
   let created: CommentRow;
   try {
-    created = await prisma.comment.create({ data: { body, dealId, userId, parentId }, select: commentSelect });
+    [created] = await prisma.$transaction([
+      prisma.comment.create({ data: { body, dealId, userId, parentId }, select: commentSelect }),
+      prisma.deal.update({
+        where: { id: dealId },
+        data: { commentsCount: { increment: 1 } },
+        select: { id: true },
+      }),
+    ]);
   } catch (error) {
     // Commentaire principal supprimé entre la lecture et l'écriture (clé étrangère)
     if (parentId && error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003") {
@@ -94,4 +101,32 @@ export async function createComment(
 
   const reputations = await getUsersReputationMap(prisma, [userId]);
   return { ok: true, comment: toCommentItem({ ...created, replies: [] }, reputations) };
+}
+
+/** Recompte les commentaires et réponses de l'offre, en une seule requête. */
+export function recountDealComments(prisma: PrismaClient, dealId: string) {
+  return prisma.$executeRaw`
+    UPDATE "Deal"
+    SET "commentsCount" = (SELECT COUNT(*) FROM "Comment" WHERE "dealId" = ${dealId})
+    WHERE "id" = ${dealId}`;
+}
+
+/** Supprime le commentaire d'un membre et ses réponses (en cascade). */
+export async function deleteComment(
+  prisma: PrismaClient,
+  { commentId, userId }: { commentId: string; userId: string }
+): Promise<"deleted" | "forbidden" | "not_found"> {
+  const comment = await prisma.comment.findUnique({
+    where: { id: commentId },
+    select: { userId: true, dealId: true },
+  });
+  if (!comment) return "not_found";
+  if (comment.userId !== userId) return "forbidden";
+
+  // Recompte plutôt que soustraire : D1 et SQLite ne comptent pas les réponses supprimées de la même façon
+  const [{ count }] = await prisma.$transaction([
+    prisma.comment.deleteMany({ where: { id: commentId, userId } }),
+    recountDealComments(prisma, comment.dealId),
+  ]);
+  return count > 0 ? "deleted" : "not_found";
 }

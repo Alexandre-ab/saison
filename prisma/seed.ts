@@ -1,4 +1,6 @@
 import { PrismaClient } from "@prisma/client";
+import { computeShopUrlKey } from "../src/lib/affiliate";
+import { recountDealComments } from "../src/lib/comment-db";
 import { computeHotScore } from "../src/lib/feed-filters";
 import { hashPassword } from "../src/lib/password";
 
@@ -164,6 +166,7 @@ async function main() {
     data: deals.map((d) => ({
       ...d,
       createdAt,
+      shopUrlKey: computeShopUrlKey(d.shopUrl),
       hotScore: computeHotScore(d.temperature, createdAt, now),
     })),
   });
@@ -187,6 +190,7 @@ async function main() {
         },
       ],
     });
+    await recountDealComments(prisma, firstDeal.id);
   }
 
   if (secondDeal) {
@@ -199,6 +203,7 @@ async function main() {
         },
       ],
     });
+    await recountDealComments(prisma, secondDeal.id);
   }
 
   console.log(`Seed terminé : ${deals.length} deals insérés.`);

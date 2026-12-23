@@ -38,6 +38,9 @@ export function FeedDealsList({
   const inFlightRef = useRef(false);
   // null tant que « Voir plus » n'a pas servi : le serveur reste seule source de la 1re page
   const [loadedFeed, setLoadedFeed] = useState<SerializedFeedPage | null>(null);
+  // Températures reçues après un vote, jusqu'aux prochaines données fraîches du serveur
+  const [votedTemperatures, setVotedTemperatures] = useState<Record<string, number>>({});
+  const [syncedPage, setSyncedPage] = useState(initialPage);
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -46,7 +49,16 @@ export function FeedDealsList({
   const favoriteIds = new Set(feed.favoriteIds);
   // Après un router.refresh(), la 1re page reçoit des données fraîches sans changer l'ordre affiché
   const freshDeals = new Map(initialPage.deals.map((deal) => [deal.id, deal]));
-  const deals = feed.deals.map((deal) => freshDeals.get(deal.id) ?? deal);
+  if (syncedPage !== initialPage) {
+    setSyncedPage(initialPage);
+    setVotedTemperatures((current) =>
+      Object.fromEntries(Object.entries(current).filter(([id]) => !freshDeals.has(id)))
+    );
+  }
+  const deals = feed.deals.map((loaded) => {
+    const deal = freshDeals.get(loaded.id) ?? loaded;
+    return { ...deal, temperature: votedTemperatures[deal.id] ?? deal.temperature };
+  });
 
   async function loadMore() {
     if (inFlightRef.current || !feed.nextCursor) return;
@@ -70,15 +82,7 @@ export function FeedDealsList({
   }
 
   function handleTemperatureChange(dealId: string, temperature: number) {
-    setLoadedFeed(
-      (current) =>
-        current && {
-          ...current,
-          deals: current.deals.map((deal) =>
-            deal.id === dealId ? { ...deal, temperature } : deal
-          ),
-        }
-    );
+    setVotedTemperatures((current) => ({ ...current, [dealId]: temperature }));
   }
 
   const items = deals.map((deal) => ({
@@ -88,6 +92,7 @@ export function FeedDealsList({
     isAuthenticated,
     initialUserVote: feed.userVotes[deal.id] ?? null,
     callbackUrl: feedHref,
+    onTemperatureChange: handleTemperatureChange,
   }));
 
   const hasSeveralPages = loadedFeed !== null || feed.nextCursor !== null;
@@ -106,12 +111,7 @@ export function FeedDealsList({
       ) : (
         <div className="grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 lg:grid-cols-4">
           {items.map((item) => (
-            <DealCard
-              key={item.deal.id}
-              headingLevel="h3"
-              onTemperatureChange={handleTemperatureChange}
-              {...item}
-            />
+            <DealCard key={item.deal.id} headingLevel="h3" {...item} />
           ))}
         </div>
       )}

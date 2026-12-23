@@ -74,11 +74,15 @@ model Deal {
   promoPriceCents     Int
   lowestPrice30dCents Int?
   shopUrl             String
+  /// Empreinte de l'URL nettoyée (`computeShopUrlKey`), NULL sur les offres antérieures à la migration 0015.
+  shopUrlKey          String?
   promoCode           String?
   imageUrl            String
   expiresAt           DateTime?
   temperature         Int       @default(0)
   hotScore            Float     @default(0)
+  /// Commentaires et réponses, tenu à jour par `src/lib/comment-db.ts`.
+  commentsCount       Int       @default(0)
   status              String    @default("published")
   source              String    @default("community")
   externalId          String?   @unique
@@ -100,6 +104,9 @@ model Deal {
   @@index([expiresAt])
   @@index([createdAt])
   @@index([status])
+  @@index([shopUrlKey])
+  @@index([status, hotScore(sort: Desc), createdAt(sort: Desc), id(sort: Desc)], map: "Deal_feed_hot_idx")
+  @@index([authorId, status])
 }
 
 model Vote {
@@ -113,6 +120,7 @@ model Vote {
   deal Deal @relation(fields: [dealId], references: [id], onDelete: Cascade)
 
   @@unique([userId, dealId])
+  @@index([dealId])
 }
 
 /// `parentId` : réponse à un commentaire principal, un seul niveau (contrôlé par `src/lib/comment-db.ts`).
@@ -143,6 +151,7 @@ model Favorite {
   deal Deal @relation(fields: [dealId], references: [id], onDelete: Cascade)
 
   @@unique([userId, dealId])
+  @@index([dealId])
 }
 
 model Report {

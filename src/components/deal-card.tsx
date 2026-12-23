@@ -35,7 +35,7 @@ export interface DealCardItem {
   expiresAt: Date | null;
   temperature: number;
   sizes?: string;
-  _count?: { comments: number };
+  commentsCount: number;
 }
 
 interface DealCardProps {
@@ -63,7 +63,7 @@ export function DealCard({
   const expiration = getExpirationInfo(deal.expiresAt, now);
   const merchant = getMerchantDisplayName(deal.shopUrl);
   const safeShopUrl = getSafeExternalUrl(deal.shopUrl);
-  const comments = deal._count?.comments ?? 0;
+  const comments = deal.commentsCount;
   const dealHref = `/deals/${deal.id}`;
   const Heading = headingLevel;
 
@@ -92,7 +92,7 @@ export function DealCard({
           ) : (
             <span />
           )}
-          {/* Seul médaillon de la carte : mis à jour après un vote via router.refresh() ou onTemperatureChange */}
+          {/* Seul médaillon de la carte : mis à jour après un vote via onTemperatureChange, sinon router.refresh() */}
           <TemperatureOrb score={deal.temperature} />
         </div>
 

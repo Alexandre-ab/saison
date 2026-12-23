@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { createComment, findCommentThreads } from "./comment-db";
+import { createComment, deleteComment, findCommentThreads } from "./comment-db";
 import { COMMENTS_PAGE_SIZE, REPLIES_MAX } from "./comment-schemas";
 import { createTestDb } from "./test-db";
 
@@ -27,7 +27,10 @@ describe("commentaires et réponses sur une vraie base SQLite", () => {
     });
   });
   afterAll(() => db?.cleanup());
-  beforeEach(() => db.prisma.comment.deleteMany());
+  beforeEach(async () => {
+    await db.prisma.comment.deleteMany();
+    await db.prisma.deal.updateMany({ data: { commentsCount: 0 } });
+  });
 
   async function add(userId: string, body: string, parentId?: string, dealId = "deal") {
     const result = await createComment(db.prisma, { dealId, userId, body, parentId });
@@ -73,12 +76,32 @@ describe("commentaires et réponses sur une vraie base SQLite", () => {
     expect(await db.prisma.comment.count()).toBe(1);
   });
 
-  it("supprimer un commentaire principal supprime ses réponses", async () => {
+  const commentsCount = async (id = "deal") =>
+    (await db.prisma.deal.findUniqueOrThrow({ where: { id } })).commentsCount;
+
+  it("supprimer un commentaire principal supprime ses réponses et corrige le compteur de l'offre", async () => {
     const parent = await add("bob", "Question");
-    await add("alice", "Réponse", parent.id);
+    await add("alice", "Réponse 1", parent.id);
+    await add("bob", "Réponse 2", parent.id);
     await add("bob", "Autre question");
-    await db.prisma.comment.delete({ where: { id: parent.id } });
-    expect((await db.prisma.comment.findMany()).map((row) => row.body)).toEqual(["Autre question"]);
+    await add("bob", "Ailleurs", undefined, "autre");
+    expect(await commentsCount()).toBe(4);
+
+    expect(await deleteComment(db.prisma, { commentId: parent.id, userId: "bob" })).toBe("deleted");
+    expect((await db.prisma.comment.findMany({ where: { dealId: "deal" } })).map((row) => row.body)).toEqual([
+      "Autre question",
+    ]);
+    expect(await commentsCount()).toBe(1);
+    expect(await commentsCount("autre")).toBe(1);
+  });
+
+  it("ne compte pas une réponse refusée et ne supprime pas le commentaire d'un autre membre", async () => {
+    const parent = await add("bob", "Question");
+    await createComment(db.prisma, { dealId: "deal", userId: "alice", body: "Réponse", parentId: "inconnu" });
+    expect(await deleteComment(db.prisma, { commentId: parent.id, userId: "alice" })).toBe("forbidden");
+    expect(await deleteComment(db.prisma, { commentId: "inconnu", userId: "bob" })).toBe("not_found");
+    expect(await db.prisma.comment.count()).toBe(1);
+    expect(await commentsCount()).toBe(1);
   });
 
   it("pagine les commentaires principaux seulement, réponses dans l'ordre d'écriture", async () => {

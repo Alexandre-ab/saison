@@ -9,7 +9,8 @@ import { MIN_FEED_DISCOUNT_PERCENT, prepareFeedItems } from "@/lib/ingest";
 import { cn, readApiError } from "@/lib/utils";
 
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
-const BATCH_SIZE = 50;
+// Un lot = une requête D1 par offre et une image à copier : 10 respecte les deux plafonds du plan gratuit
+const BATCH_SIZE = 10;
 
 type Prepared = { fileName: string; items: Record<string, unknown>[]; skipped: number };
 type Totals = { created: number; skippedDuplicate: number; skippedLowDiscount: number };

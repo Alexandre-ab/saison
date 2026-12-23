@@ -1,4 +1,4 @@
-import { Prisma } from "@prisma/client";
+import { Prisma, type PrismaClient } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { adminGuard, hasIngestBearer } from "@/lib/admin-api";
 import { computeHotScore } from "@/lib/feed-filters";
@@ -9,16 +9,23 @@ const READ_BATCH = 200;
 const WRITE_BATCH = 33;
 const MIN_DIFF = 0.0001;
 
-/** Rafraîchit `Deal.hotScore` : le score « Tendances » baisse avec l'âge, même sans nouveau vote. */
-export async function POST(request: Request) {
-  if (!(await hasIngestBearer(request))) {
-    const denied = await adminGuard();
-    if (denied) return denied;
-  }
+/** Tout le recalcul en une requête, avec la même formule que `computeHotScore`. */
+function updateAllScores(prisma: PrismaClient, nowMs: number): Promise<number> {
+  const score = Prisma.sql`"temperature" / pow(max(0, (${nowMs / 1000} - unixepoch("createdAt")) / 3600.0) + 2, 0.35)`;
+  // Les offres dont le score ne bouge pas (température nulle) ne consomment pas le quota d'écritures D1
+  return prisma.$executeRaw`
+    UPDATE "Deal"
+    SET "hotScore" = ${score}
+    WHERE "status" = 'published' AND abs("hotScore" - ${score}) > ${MIN_DIFF}`;
+}
 
-  const prisma = await getPrisma();
-  const nowMs = Date.now();
-  let scanned = 0;
+/** Le moteur SQLite de Prisma (développement local) est compilé sans `pow()`, contrairement à D1. */
+function isMissingSqlFunction(error: unknown): boolean {
+  return error instanceof Error && /no such function/i.test(error.message);
+}
+
+/** Repli : scores calculés en JavaScript puis écrits par lots. */
+async function updateScoresInBatches(prisma: PrismaClient, nowMs: number): Promise<number> {
   let updated = 0;
   let lastId: string | undefined;
 
@@ -30,7 +37,6 @@ export async function POST(request: Request) {
       ...(lastId ? { cursor: { id: lastId }, skip: 1 } : {}),
       select: { id: true, temperature: true, createdAt: true, hotScore: true },
     });
-    scanned += deals.length;
 
     const changes = deals
       .map((deal) => ({
@@ -53,6 +59,21 @@ export async function POST(request: Request) {
     if (deals.length < READ_BATCH) break;
     lastId = deals.at(-1)!.id;
   }
+  return updated;
+}
 
-  return NextResponse.json({ scanned, updated });
+/** Rafraîchit `Deal.hotScore` : le score « Tendances » baisse avec l'âge, même sans nouveau vote. */
+export async function POST(request: Request) {
+  if (!(await hasIngestBearer(request))) {
+    const denied = await adminGuard();
+    if (denied) return denied;
+  }
+
+  const prisma = await getPrisma();
+  const nowMs = Date.now();
+  const updated = await updateAllScores(prisma, nowMs).catch((error: unknown) => {
+    if (isMissingSqlFunction(error)) return updateScoresInBatches(prisma, nowMs);
+    throw error;
+  });
+  return NextResponse.json({ updated });
 }

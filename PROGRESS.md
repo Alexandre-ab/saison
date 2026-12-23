@@ -159,6 +159,17 @@
   - **E-mails** : 2 minutes au moins entre deux liens du même usage ; pseudo retiré des e-mails de vérification et de mot de passe oublié.
   - **Divers** : corps JSON limités à 256 Ko, authentification avant lecture sur `PATCH /api/admin/feeds/[id]`, `INGEST_SECRET` absent de `npm ci`, délai de 30 s par téléchargement de flux, en-têtes `nosniff`, `Referrer-Policy` et `X-Frame-Options: DENY` (`/go/` garde `no-referrer`).
   - Tests : `auth-session`, `admin-api`, `security-hardening` (routes, base SQLite temporaire) et compléments. Parcours HTTP vérifié avec `next start` sur une copie de la D1 locale (connexion, vote refusé, changement de mot de passe, ancienne session refusée) et dans `workerd` (en-têtes, « Réactiver », durée de connexion identique avec un e-mail inconnu). **Pas encore vérifié sur la prod, ni dans un navigateur.**
+- **Passe 2 — Performance et D1** :
+  - **Schéma** : `Deal.shopUrlKey`, `Deal.commentsCount` et 5 index, dont `Deal_feed_hot_idx` pour le tri « Tendances » (migration `migrations/0015_perf_d1.sql`, appliquée en **local** uniquement).
+  - **Doublons d'URL** : comparaison par empreinte SHA-256 (`computeShopUrlKey`), sans `LIKE` : D1 refuse les motifs de plus de 50 octets. Les offres plus anciennes, sans empreinte, sont comparées par URL exacte.
+  - **Imports par lots de 10** (script et `/admin`) : 13 requêtes D1 pour 10 nouvelles offres, et toutes les images peuvent être copiées.
+  - **Commentaires** : compteur enregistré sur l'offre, augmenté à l'ajout et recompté à la suppression, réponses comprises.
+  - **Vote depuis le fil** (grille et liste) : la page n'est plus rechargée.
+  - **`hotScore`** : une seule requête `UPDATE` sur D1, limitée aux scores qui changent. Repli par lots de 33 en local, où le SQLite de Prisma n'a pas `pow()`. La réponse ne contient plus `scanned`.
+  - **Lectures bornées** : favoris et votes de la fiche, 100 offres et 100 favoris dans `/profile`, 10 offres les plus cliquées dans `/admin`. `getPrisma()` ne crée qu'un client par rendu de page.
+  - **Newsletter** : la réponse contient `remaining`. La GitHub Action continue après un lot en échec, puis s'arrête si plus rien ne se passe ou si tous les abonnés restants viennent d'échouer.
+  - **Observabilité** activée dans `wrangler.jsonc`.
+  - Tests : `affiliate`, `ingest`, `recompute-hot-score`, `comment-db`, `newsletter`. Requêtes comptées et index vérifiés sur une copie de la D1 locale ; vote vérifié dans Chrome (1280 px) ; boucle de la newsletter vérifiée avec des réponses simulées. **Pas encore vérifié sur la prod.**
 
 ## Reste à faire (post-V1 / évolutions possibles)
 - Définir `ADMIN_EMAILS` en secret/variable sur Cloudflare Workers pour accéder à `/admin` en prod.
@@ -174,6 +185,7 @@
 - Appliquer `migrations/0012_acquisition.sql` sur D1 distant **avant** de déployer l'étape 10 (sinon la newsletter échoue, ainsi que toute requête qui lit une offre entière).
 - Appliquer `migrations/0013_community.sql` sur D1 distant **avant** de déployer l'étape 11 (sinon toutes les fiches et les commentaires échouent).
 - Appliquer `migrations/0014_security_hardening.sql` sur D1 distant **avant** de déployer la passe 1 (sinon la connexion et toutes les pages des membres connectés échouent).
+- Appliquer `migrations/0015_perf_d1.sql` sur D1 distant **avant** de déployer la passe 2 (sinon le fil, les fiches, `/profile`, les commentaires, la publication et les imports échouent). Déployer juste après : les commentaires ajoutés entre les deux ne seraient pas comptés.
 - **Urgent : bloquer les comptes démo de la D1 distante** (mot de passe public `saison123`), juste après la migration `0014` : `UPDATE "User" SET "passwordHash" = 'disabled:seed-account-no-login', "sessionVersion" = "sessionVersion" + 1 WHERE "id" IN ('seed_camille', 'seed_alex');`. Modifier le seed ne change pas les comptes déjà créés. Vérifier aussi que `ADMIN_EMAILS` ne contient aucune adresse `@saison.local`.
 - **Avant de déployer la passe 1, activer l'envoi d'e-mails** (ligne plus bas) : sans lui, aucun nouveau membre ne peut vérifier son adresse, donc ni voter ni signaler. L'admin doit aussi avoir vérifié la sienne, sinon il perd l'accès à `/admin`.
 - **Activer la copie des images de flux** : créer le bucket R2 `saison-uploads` et décommenter `r2_buckets` dans `wrangler.jsonc`. Tant que ce n'est pas fait, aucune image n'est copiée.
@@ -196,7 +208,7 @@
 - **Température friendly sans chiffres (`TemperatureOrb`)** : score entier en base pour le tri *Hot*, rendu éditorial circulaire avec filet fin progressif et icônes vectorielles (`Flame` / `Sparkles` / `Snowflake`).
 - **Sécurité serveur** : Zod sur toutes les entrées, `scryptSync` pour les mots de passe, magic bytes + `nosniff` pour les uploads, contrôle d'appartenance atomique sur les suppressions, validation stricte d'origine sur `callbackUrl` et `http/https` + `rel="noopener noreferrer"` sur les liens marchands.
 - **Curseur `phase:id`** plutôt que des numéros de page : chaque phase trie sur des colonnes sans `NULL`, et l'`id` départage les ex æquo.
-- **Recalcul de `hotScore` par lots de 33** : `CASE` + `IN` utilisent 3 paramètres par offre et D1 refuse plus de 100 paramètres par requête (un lot de 40 échoue sur D1, mais passe sur SQLite local).
+- **Repli du recalcul de `hotScore` par lots de 33** : `CASE` + `IN` utilisent 3 paramètres par offre et D1 refuse plus de 100 paramètres par requête (un lot de 40 échoue sur D1, mais passe sur SQLite local).
 - **1re page rendue par le serveur**, suite chargée côté client : l'ordre affiché ne bouge pas après un vote une fois « Voir plus » utilisé ; changer de filtre, de tri ou de vue repart de la 1re page.
 
 - **Une décision admin efface les signalements** de l'offre (`PATCH /api/admin/deals/[id]/status`) : sinon une offre republiée serait masquée à nouveau dès le signalement suivant. « Clore » republie simplement une offre déjà en ligne.
@@ -207,11 +219,16 @@
 - **Image copiée avant la création de l'offre** : aucune requête D1 en plus (50 au plus par appel sur le plan gratuit). Si la création échoue, la copie est supprimée. Copies l'une après l'autre pour limiter la mémoire du Worker.
 
 ## Problèmes connus
-- **Import de plus de 45 nouvelles offres environ par appel** : une requête D1 par offre créée, alors que le plan gratuit en accepte 50 par appel. Le script et `/admin` envoient des lots de 50 : un premier import risque donc d'échouer en cours de lot (les offres déjà créées restent). Même cause, autre effet : 10 images copiées au plus par lot, et les suivantes ne le seront jamais, car l'offre devient un doublon. Correctif recommandé pour les deux : des lots de 10.
+- Voter depuis « Tops du moment », les offres similaires ou `/profile` recharge encore la page.
+- Après un vote dans le fil, la même offre dans « Tops du moment » garde l'ancien état jusqu'au prochain chargement ; un retour arrière du navigateur peut aussi réafficher l'état d'avant le vote.
+- `/profile` affiche 100 offres et 100 favoris au plus, et ses compteurs plafonnent aussi à 100 : un membre ne peut pas y supprimer ses offres plus anciennes.
+- `/admin` : « Boutiques les plus cliquées » ne porte que sur les 10 offres les plus cliquées. Une boutique dont les clics sont répartis sur beaucoup d'offres peut manquer.
+- Dans les routes API, chaque appel à `getPrisma()` crée encore un client : `cache` de React n'agit que pendant le rendu d'une page.
+- Sur D1, si la mise à jour du compteur échoue juste après l'ajout d'un commentaire, le total reste faux jusqu'à la prochaine suppression sur cette offre.
 - Un hébergeur d'images qui ne répond pas ralentit l'import : jusqu'à 50 s par lot (10 images × 5 s).
 - L'image copiée d'une offre de flux rejetée reste dans R2, sans nettoyage automatique.
 - Au-delà de 50 réponses à un même commentaire, les plus récentes sont enregistrées et comptées, mais pas affichées.
-- Réputation : `Deal.authorId` n'a pas d'index, donc chaque fiche parcourt toutes les offres publiées (quota de lectures D1). Correctif possible : `@@index([authorId])`. Les offres des flux comptent pour le compte admin, qui sera donc vite « Curateur ».
+- Réputation : les offres des flux comptent pour le compte admin, qui sera donc vite « Curateur ».
 - Supprimer son commentaire supprime aussi les réponses des autres membres, sans confirmation.
 - Telegram : si la réponse dépasse 8 s alors que le message est bien parti, l'envoi compte comme raté et l'offre peut être publiée une seconde fois au vote suivant.
 - Newsletter : une adresse jamais confirmée reste en base, sans nettoyage automatique. Une même adresse peut recevoir jusqu'à 10 liens de confirmation par minute (limite `RL_AUTH`).
@@ -247,10 +264,9 @@
 - L'auteur ne voit pas ses offres en attente dans `/profile` (seules les offres publiées y figurent).
 - `check:prod` avec un `dealId` peut afficher « Tout est OK » alors que le fil est cassé : `GET /` répond `200` même si sa requête SQL échoue (`loading.tsx` envoie le statut avant l'erreur). Sans `dealId`, `GET /api/deals` répond `500` et le script affiche `KO`.
 - Recherche : `LIKE` SQLite ne reconnaît pas les accents (« ecru » ne trouve plus « Écru ») et n'ignore la casse que pour l'ASCII. Le filtre marque exige l'orthographe exacte. Recherche tronquée à 48 octets (limite D1 des motifs `LIKE`).
-- Le recalcul de `hotScore` coûte au plus 8 requêtes D1 par tranche de 200 offres publiées : le plafond de 50 requêtes par appel du plan gratuit Cloudflare serait atteint vers 1 200 offres.
 - Si la dernière offre affichée change de rang ou est supprimée avant « Voir plus », quelques offres peuvent être sautées jusqu'au prochain rechargement.
 - Un lot d'ingestion contenant une seule ligne invalide est refusé en entier (`400`) : le script CLI pré-valide chaque ligne et écarte les invalides avant envoi.
-- Les doublons par URL comparent l'URL nettoyée des offres partageant le même chemin (`startsWith origin+pathname`) ; deux URL différentes pour le même produit ne sont pas détectées.
+- Doublons par URL : deux URL différentes pour le même produit ne sont pas détectées. Une offre publiée avant la migration `0015` n'est reconnue que si son URL enregistrée ne contient aucun tag de suivi.
 - Le contrôle SSRF porte sur l'URL saisie (pas de résolution DNS ni de suivi des redirections) ; le téléchargement des flux s'exécute dans la GitHub Action, jamais dans le Worker.
 - `GET /api/admin/feeds` renvoie les URL complètes (qui peuvent contenir une clé d'API Awin) : réservé à l'admin et au porteur d'`INGEST_SECRET`.
 - Le stockage des images dans `uploads/` et SQLite (`prisma/dev.db`) est pensé pour la V1 locale / mono-serveur ; une migration vers S3/R2 + Postgres est recommandée avant mise en production serverless.

@@ -190,7 +190,7 @@ describe("newsletter sur une vraie base SQLite", () => {
       await addSubscriber("attente", { status: "pending" });
       await addSubscriber("parti", { status: "unsubscribed" });
 
-      expect(await send()).toEqual({ dealsCount: 10, sent: 2, skipped: 1, failed: 0 });
+      expect(await send()).toEqual({ dealsCount: 10, sent: 2, skipped: 1, failed: 0, remaining: 0 });
       expect(recipients()).toEqual(["hier@example.com", "nouveau@example.com"]);
       expect((await read("nouveau@example.com")).lastSentAt).toEqual(NOW);
 
@@ -222,7 +222,7 @@ describe("newsletter sur une vraie base SQLite", () => {
         if (to.startsWith("echec")) return { ok: false, error: "Resend a répondu 429" };
         return { ok: true, ...(to.startsWith("sans-cle") ? { skipped: true } : {}) };
       });
-      expect(await send()).toEqual({ dealsCount: 10, sent: 1, skipped: 1, failed: 1 });
+      expect(await send()).toEqual({ dealsCount: 10, sent: 1, skipped: 1, failed: 1, remaining: 2 });
       expect((await read("echec@example.com")).lastSentAt).toEqual(previous);
       expect((await read("sans-cle@example.com")).lastSentAt).toBeNull();
     });
@@ -244,14 +244,36 @@ describe("newsletter sur une vraie base SQLite", () => {
       mocks.sendNewsletterDailyEmail.mockImplementation(async ({ to }: { to: string }) =>
         to.startsWith("echec") ? { ok: false, error: "Resend a répondu 422" } : { ok: true }
       );
-      expect(await send()).toMatchObject({ sent: 1, failed: NEWSLETTER_BATCH_SIZE - 1 });
-      expect(await send()).toMatchObject({ sent: 4 });
+      const failing = NEWSLETTER_BATCH_SIZE - 1;
+      expect(await send()).toMatchObject({ sent: 1, failed: failing, remaining: failing + 4 });
+      expect(await send()).toMatchObject({ sent: 4, remaining: failing });
+    });
+
+    it("signale les abonnés restants même quand tout un lot échoue", async () => {
+      await db.prisma.newsletterSubscriber.createMany({
+        data: Array.from({ length: NEWSLETTER_BATCH_SIZE + 3 }, (_, i) => ({
+          email: `${i}@example.com`,
+          status: "confirmed",
+          unsubscribeTokenHash: `${i}`,
+          updatedAt: new Date(i),
+        })),
+      });
+      mocks.sendNewsletterDailyEmail.mockResolvedValue({ ok: false, error: "Resend a répondu 500" });
+      expect(await send()).toMatchObject({
+        sent: 0,
+        failed: NEWSLETTER_BATCH_SIZE,
+        remaining: NEWSLETTER_BATCH_SIZE + 3,
+      });
+
+      mocks.sendNewsletterDailyEmail.mockResolvedValue({ ok: true });
+      expect(await send()).toMatchObject({ sent: NEWSLETTER_BATCH_SIZE, remaining: 3 });
+      expect(await send()).toMatchObject({ sent: 3, remaining: 0 });
     });
 
     it("n'envoie rien sans offre active", async () => {
       await addSubscriber("a");
       await db.prisma.deal.deleteMany();
-      expect(await send()).toEqual({ dealsCount: 0, sent: 0, skipped: 0, failed: 0 });
+      expect(await send()).toEqual({ dealsCount: 0, sent: 0, skipped: 0, failed: 0, remaining: 0 });
       expect((await read("a@example.com")).lastSentAt).toBeNull();
     });
   });

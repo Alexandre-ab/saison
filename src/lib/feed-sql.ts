@@ -18,7 +18,7 @@ export const dealCardSelect = {
   expiresAt: true,
   temperature: true,
   createdAt: true,
-  _count: { select: { comments: true } },
+  commentsCount: true,
 } as const satisfies Prisma.DealSelect;
 
 export type FeedDeal = Prisma.DealGetPayload<{ select: typeof dealCardSelect }>;
