@@ -12,17 +12,17 @@ const notFound = () => NextResponse.json({ error: "Source de flux introuvable." 
  * Script (Bearer INGEST_SECRET) : uniquement `lastSyncedAt` + `lastSummary` après une synchro.
  */
 export async function PATCH(request: Request, context: RouteContext) {
-  const body = await readJson(request);
   let data: { active?: boolean; minDiscount?: number } | { lastSyncedAt: Date; lastSummary: string };
 
+  // Le corps n'est lu qu'une fois l'appelant authentifié
   if (await hasIngestBearer(request)) {
-    const parsed = feedSourceSyncSchema.safeParse(body);
+    const parsed = feedSourceSyncSchema.safeParse(await readJson(request));
     if (!parsed.success) return invalidResponse(parsed.error.issues);
     data = parsed.data;
   } else {
     const denied = await adminGuard();
     if (denied) return denied;
-    const parsed = feedSourcePatchSchema.safeParse(body);
+    const parsed = feedSourcePatchSchema.safeParse(await readJson(request));
     if (!parsed.success) return invalidResponse(parsed.error.issues);
     data = parsed.data;
   }

@@ -18,6 +18,7 @@ const BATCH_SIZE = 50;
 const MAX_DOWNLOAD_BYTES = 100 * 1024 * 1024;
 const MAX_DECOMPRESSED_BYTES = 512 * 1024 * 1024;
 const MAX_REDIRECTS = 3;
+const DOWNLOAD_TIMEOUT_MS = 30_000;
 
 type Totals = { created: number; skippedDuplicate: number; skippedLowDiscount: number };
 type FeedSource = { id: string; name: string; url: string; minDiscount: number; active: boolean };
@@ -64,6 +65,7 @@ async function fetchSafeFeed(initialUrl: string): Promise<Response> {
     }
     const res = await fetch(currentUrl, {
       redirect: "manual",
+      signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
       headers: { Accept: "application/json, text/csv, application/gzip, */*" },
     });
     if (res.status >= 300 && res.status < 400) {

@@ -7,7 +7,7 @@ import { createDealSchema } from "@/lib/deal-schemas";
 import { getUserFavoriteIds, getUserSizes, getUserVotesMap } from "@/lib/deals-queries";
 import { FEED_PAGE_SIZE, parseFeedFilters } from "@/lib/feed-filters";
 import { parseFeedCursor, queryFeedDealsPage, serializeFeedPage } from "@/lib/feed-sql";
-import { getInitialDealStatus } from "@/lib/moderation";
+import { getInitialDealStatus, MAX_PENDING_DEALS_PER_USER } from "@/lib/moderation";
 import { buildPricePoints } from "@/lib/price-history";
 import { getPrisma } from "@/lib/prisma";
 import { enforceRateLimit, getClientIp, getClientRateLimitKey } from "@/lib/rate-limit";
@@ -88,6 +88,32 @@ export async function POST(request: Request) {
     );
   }
 
+  // Avant la lecture de la photo : un envoi refusé ne laisse aucun fichier
+  let status: ReturnType<typeof getInitialDealStatus>;
+  try {
+    const prisma = await getPrisma();
+    const [publishedCount, isAdmin] = await Promise.all([
+      prisma.deal.count({ where: { authorId: user.id, status: "published" } }),
+      isAdminUser(user),
+    ]);
+    status = getInitialDealStatus(publishedCount, isAdmin);
+    if (
+      status === "pending" &&
+      (await prisma.deal.count({ where: { authorId: user.id, status: "pending" } })) >=
+        MAX_PENDING_DEALS_PER_USER
+    ) {
+      return NextResponse.json(
+        { error: `Tu as déjà ${MAX_PENDING_DEALS_PER_USER} offres en attente de validation.` },
+        { status: 429 }
+      );
+    }
+  } catch {
+    return NextResponse.json(
+      { error: "Impossible d'enregistrer le deal pour le moment." },
+      { status: 500 }
+    );
+  }
+
   let formData: FormData;
   try {
     formData = await request.formData();
@@ -159,11 +185,6 @@ export async function POST(request: Request) {
 
   try {
     const prisma = await getPrisma();
-    const [publishedCount, isAdmin] = await Promise.all([
-      prisma.deal.count({ where: { authorId: user.id, status: "published" } }),
-      isAdminUser(user),
-    ]);
-    const status = getInitialDealStatus(publishedCount, isAdmin);
     const deal = await prisma.deal.create({
       data: {
         title: parsed.data.title,

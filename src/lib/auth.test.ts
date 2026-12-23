@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { getSafeCallbackUrl, loginSchema, registerSchema } from "./auth-schemas";
-import { hashPassword, verifyPassword } from "./password";
+import { DUMMY_PASSWORD_HASH, hashPassword, verifyPassword } from "./password";
 
 describe("password hashing", () => {
   it("hashe et vérifie un mot de passe avec un sel unique", () => {
@@ -11,6 +11,13 @@ describe("password hashing", () => {
     expect(verifyPassword("super-secret-123", hashA)).toBe(true);
     expect(verifyPassword("mauvais-mdp", hashA)).toBe(false);
     expect(verifyPassword("super-secret-123", "hash-corrompu")).toBe(false);
+  });
+
+  it("a une empreinte factice de même forme qu'une vraie, et refuse celle des comptes démo", () => {
+    const shape = /^[0-9a-f]{32}:[0-9a-f]{128}$/;
+    expect(hashPassword("x")).toMatch(shape);
+    expect(DUMMY_PASSWORD_HASH).toMatch(shape);
+    expect(verifyPassword("saison123", "disabled:seed-account-no-login")).toBe(false);
   });
 });
 

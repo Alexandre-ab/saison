@@ -28,7 +28,7 @@ export async function POST(request: Request) {
   try {
     const user = await prisma.user.create({
       data: { name, email, passwordHash: hashPassword(password) },
-      select: { id: true, name: true, email: true },
+      select: { id: true, email: true },
     });
     // Après la réponse : un envoi lent ou en échec ne change ni le message ni sa durée
     after(() => sendAuthLink(prisma, user, "verify_email", baseUrl));

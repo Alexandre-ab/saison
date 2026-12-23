@@ -4,7 +4,7 @@ import { ArrowLeft } from "lucide-react";
 import { AlertsManager } from "@/components/alerts-manager";
 import { EmailVerificationBanner } from "@/components/email-verification-banner";
 import { ALERTS_PATH, buildAlertHref } from "@/lib/alerts";
-import { isEmailVerified, requireUserForPage } from "@/lib/auth-helpers";
+import { requireUserForPage } from "@/lib/auth-helpers";
 import { getUserAlerts } from "@/lib/deals-queries";
 import { parseFeedFilters, type RawFeedSearchParams } from "@/lib/feed-filters";
 
@@ -21,10 +21,7 @@ export default async function AlertsPage({
   const prefill = { q, category, brand, size, maxPrice };
   const href = buildAlertHref(prefill) ?? ALERTS_PATH;
   const user = await requireUserForPage(href);
-  const [alerts, emailVerified] = await Promise.all([
-    getUserAlerts(user.id),
-    isEmailVerified(user.id),
-  ]);
+  const alerts = await getUserAlerts(user.id);
 
   return (
     <div className="space-y-8">
@@ -44,7 +41,7 @@ export default async function AlertsPage({
         </p>
       </header>
 
-      {!emailVerified && (
+      {!user.emailVerifiedAt && (
         <EmailVerificationBanner notice="Tes alertes sont enregistrées, mais aucune ne te sera envoyée tant que ton adresse n'est pas confirmée." />
       )}
 

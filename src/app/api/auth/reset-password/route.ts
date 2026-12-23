@@ -18,10 +18,14 @@ export async function POST(request: Request) {
     const token = await consumeAuthToken(prisma, parsed.data.token, "reset_password", now);
     if (!token.ok) return NextResponse.json({ error: INVALID_TOKEN_MESSAGE }, { status: 400 });
 
+    // Nouvelle version de session : toutes les sessions déjà ouvertes sont déconnectées
     const where = { id: token.userId };
     await prisma.user.update({
       where,
-      data: { passwordHash: hashPassword(parsed.data.password) },
+      data: {
+        passwordHash: hashPassword(parsed.data.password),
+        sessionVersion: { increment: 1 },
+      },
       select: { id: true },
     });
     // Le lien reçu prouve aussi que l'adresse appartient au membre

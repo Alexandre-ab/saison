@@ -29,7 +29,7 @@ export async function POST(request: Request) {
     try {
       const user = await prisma.user.findUnique({
         where: { email },
-        select: { id: true, name: true, email: true },
+        select: { id: true, email: true },
       });
       if (user) await sendAuthLink(prisma, user, "reset_password", baseUrl);
     } catch (err) {

@@ -1,11 +1,16 @@
 -- Seed initial Saison pour Cloudflare D1
+-- Comptes démo sans mot de passe utilisable : auteurs des offres d'exemple, connexion impossible
 INSERT OR IGNORE INTO "User" ("id", "name", "email", "passwordHash", "emailVerifiedAt", "createdAt") VALUES
-  ('seed_camille', 'Camille', 'camille@saison.local', 'd2d7159c677a2beb74161a5f956aa6ca:5b2dab248e44cad9b2c6e1ea5ac52974f702d12cd1d9e3e3e364880dd2cdb6d5f56ea879a9632934ae34807a947eceab86d29adbec9c37281d2341f6db0914af', '2026-12-15T08:30:11.210Z', '2026-12-15T08:30:11.210Z'),
-  ('seed_alex', 'Alex', 'alex@saison.local', 'd2d7159c677a2beb74161a5f956aa6ca:5b2dab248e44cad9b2c6e1ea5ac52974f702d12cd1d9e3e3e364880dd2cdb6d5f56ea879a9632934ae34807a947eceab86d29adbec9c37281d2341f6db0914af', '2026-12-15T08:30:11.210Z', '2026-12-15T08:30:11.210Z');
+  ('seed_camille', 'Camille', 'camille@saison.local', 'disabled:seed-account-no-login', '2026-12-15T08:30:11.210Z', '2026-12-15T08:30:11.210Z'),
+  ('seed_alex', 'Alex', 'alex@saison.local', 'disabled:seed-account-no-login', '2026-12-15T08:30:11.210Z', '2026-12-15T08:30:11.210Z');
 
 -- Comptes démo créés avant l'ajout de "emailVerifiedAt"
 UPDATE "User" SET "emailVerifiedAt" = "createdAt"
 WHERE "id" IN ('seed_camille', 'seed_alex') AND "emailVerifiedAt" IS NULL;
+
+-- Comptes démo créés avec l'ancien mot de passe public : le bloquer et fermer leurs sessions
+UPDATE "User" SET "passwordHash" = 'disabled:seed-account-no-login', "sessionVersion" = "sessionVersion" + 1
+WHERE "id" IN ('seed_camille', 'seed_alex') AND "passwordHash" <> 'disabled:seed-account-no-login';
 
 INSERT OR IGNORE INTO "Deal" ("id", "title", "brand", "category", "language", "sizes", "originalPriceCents", "promoPriceCents", "shopUrl", "promoCode", "imageUrl", "expiresAt", "temperature", "createdAt", "updatedAt", "authorId") VALUES
   ('deal_1', 'Mesh Runner Cream & Sage — Fin de saison', 'Kova Studio', 'sneakers', 'fr', '["39","40","41","42","43","44"]', 16500, 9900, 'https://example.com/deals/mesh-runner-cream-sage', 'SAISON20', '/deals/sneaker-runner.jpg', '2027-01-01T08:30:11.210Z', 34, '2026-12-18T03:30:11.210Z', '2026-12-18T03:30:11.210Z', 'seed_camille'),

@@ -4,7 +4,7 @@ import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, ExternalLink, X } from "lucide-react";
+import { Check, ExternalLink, RotateCcw, X } from "lucide-react";
 import { ReferencePrice } from "@/components/reference-price";
 import { formatPriceEur, getDealPricing, getSafeExternalUrl } from "@/lib/deals";
 import { getResizedImageSrc } from "@/lib/image-resize";
@@ -21,7 +21,7 @@ export interface ModerationDeal {
   lowestPrice30dCents: number | null;
   source: string;
   /** Présent dans la section « Signalements récents ». */
-  reports?: { count: number; reasons: string; hidden: boolean };
+  reports?: { count: number; reasons: string; hidden: boolean; expired: boolean };
 }
 
 type Decision = "published" | "rejected";
@@ -48,7 +48,7 @@ export function AdminModerationQueue({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
 
-  async function decide(deal: ModerationDeal, status: Decision) {
+  async function decide(deal: ModerationDeal, status: Decision, clearExpiration = false) {
     const online = deal.reports?.hidden === false;
     setBusyId(deal.id);
     setMessage(null);
@@ -56,7 +56,7 @@ export function AdminModerationQueue({
       const res = await fetch(`/api/admin/deals/${deal.id}/status`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status }),
+        body: JSON.stringify({ status, clearExpiration }),
       });
       if (!res.ok) {
         const data = (await res.json().catch(() => ({}))) as { error?: string };
@@ -64,7 +64,9 @@ export function AdminModerationQueue({
         return;
       }
       setItems((prev) => prev.filter((item) => item.id !== deal.id));
-      setMessage({ text: `« ${deal.title} » ${status === "rejected" ? "rejetée" : online ? "reste en ligne" : "publiée"}.` });
+      const outcome =
+        status === "rejected" ? "rejetée" : clearExpiration ? "réactivée" : online ? "reste en ligne" : "publiée";
+      setMessage({ text: `« ${deal.title} » ${outcome}.` });
       router.refresh();
     } catch {
       setMessage({ text: "Erreur réseau. Réessaie.", error: true });
@@ -125,6 +127,7 @@ export function AdminModerationQueue({
                         <strong className="font-semibold text-hot">
                           {deal.reports.count} signalement{deal.reports.count > 1 && "s"}
                           {deal.reports.hidden && " · Masquée"}
+                          {deal.reports.expired && " · Expirée"}
                         </strong>{" "}
                         — {deal.reports.reasons}
                       </span>
@@ -132,7 +135,7 @@ export function AdminModerationQueue({
                   </span>
                 </Link>
 
-                <div className="flex w-full shrink-0 items-center justify-end gap-1.5 sm:w-auto">
+                <div className="flex w-full shrink-0 flex-wrap items-center justify-end gap-1.5 sm:w-auto">
                   {shopUrl && (
                     <a
                       href={shopUrl}
@@ -154,6 +157,18 @@ export function AdminModerationQueue({
                     <X className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
                     Rejeter
                   </button>
+                  {deal.reports?.expired && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => decide(deal, "published", true)}
+                      title="Publier et retirer la date d'expiration"
+                      className={cn(actionClass, "border border-input-border bg-surface text-foreground hover:border-foreground")}
+                    >
+                      <RotateCcw className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+                      Réactiver
+                    </button>
+                  )}
                   <button
                     type="button"
                     disabled={busy}

@@ -72,7 +72,6 @@ export function escapeHtml(value: string): string {
 }
 
 interface LinkEmailContent {
-  name?: string;
   title: string;
   intro: string;
   action: string;
@@ -95,13 +94,13 @@ ${body}
 </html>`;
 }
 
-/** Message avec un seul bouton. */
-function renderLinkEmail({ name, title, intro, action, url, footer }: LinkEmailContent) {
+/** Message avec un seul bouton. Sans pseudo : il est libre, et l'adresse n'est pas forcément celle du membre. */
+function renderLinkEmail({ title, intro, action, url, footer }: LinkEmailContent) {
   const safeUrl = escapeHtml(url);
-  const greeting = name ? `Bonjour ${name},` : "Bonjour,";
+  const greeting = "Bonjour,";
   const html = renderLayout(
     title,
-    `<p style="margin:0 0 24px">${escapeHtml(greeting)}<br>${escapeHtml(intro)}</p>
+    `<p style="margin:0 0 24px">${greeting}<br>${escapeHtml(intro)}</p>
 <p style="margin:0 0 24px"><a href="${safeUrl}" style="display:inline-block;padding:12px 24px;background:#1E1A16;color:#FFFDF9;border-radius:999px;text-decoration:none;font-weight:600">${escapeHtml(action)}</a></p>
 <p style="margin:0 0 16px;font-size:13px;color:#6F655A">Si le bouton ne fonctionne pas, copie ce lien dans ton navigateur :<br><a href="${safeUrl}" style="color:#6F655A;word-break:break-all">${safeUrl}</a></p>
 <p style="margin:0;font-size:13px;color:#6F655A">${escapeHtml(footer)}</p>`
@@ -112,18 +111,15 @@ function renderLinkEmail({ name, title, intro, action, url, footer }: LinkEmailC
 
 export function sendVerificationEmail({
   to,
-  name,
   verifyUrl,
 }: {
   to: string;
-  name: string;
   verifyUrl: string;
 }): Promise<EmailResult> {
   return sendTransactionalEmail({
     to,
     subject: "Confirme ton adresse e-mail — Saison",
     ...renderLinkEmail({
-      name,
       title: "Confirme ton adresse e-mail",
       intro: "Un compte Saison vient d'être associé à cette adresse. Confirme qu'elle t'appartient.",
       action: "Confirmer mon adresse e-mail",
@@ -136,18 +132,15 @@ export function sendVerificationEmail({
 
 export function sendPasswordResetEmail({
   to,
-  name,
   resetUrl,
 }: {
   to: string;
-  name: string;
   resetUrl: string;
 }): Promise<EmailResult> {
   return sendTransactionalEmail({
     to,
     subject: "Réinitialise ton mot de passe — Saison",
     ...renderLinkEmail({
-      name,
       title: "Réinitialise ton mot de passe",
       intro: "Tu as demandé à changer le mot de passe de ton compte Saison.",
       action: "Choisir un nouveau mot de passe",

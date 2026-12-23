@@ -112,6 +112,8 @@ export function isDiscountHighEnough(
 
 export const moderationStatusSchema = z.object({
   status: z.enum(["published", "rejected"], { message: "Statut invalide." }),
+  /** Avec `published` : retire la date d'expiration (offre marquée expirée à tort). */
+  clearExpiration: z.boolean().optional(),
 });
 
 // --- Normalisation des lignes de flux officiels (Awin / CSV / JSON générique) ---

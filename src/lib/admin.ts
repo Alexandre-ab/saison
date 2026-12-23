@@ -16,7 +16,9 @@ export function isAdminEmail(email: string, rawAdminEmails?: string): boolean {
   return normalized !== "" && parseAdminEmails(rawAdminEmails).has(normalized);
 }
 
+/** L'adresse doit être vérifiée : s'inscrire avec un e-mail d'admin ne suffit pas. */
 export async function isAdminUser(user: AuthenticatedUser): Promise<boolean> {
+  if (!user.emailVerifiedAt) return false;
   const env = await getCloudflareEnv();
   return isAdminEmail(user.email, env?.ADMIN_EMAILS ?? process.env.ADMIN_EMAILS);
 }

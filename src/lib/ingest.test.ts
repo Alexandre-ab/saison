@@ -191,5 +191,7 @@ describe("moderationStatusSchema", () => {
     expect(moderationStatusSchema.safeParse({ status: "published" }).success).toBe(true);
     expect(moderationStatusSchema.safeParse({ status: "rejected" }).success).toBe(true);
     expect(moderationStatusSchema.safeParse({ status: "pending" }).success).toBe(false);
+    expect(moderationStatusSchema.safeParse({ status: "published", clearExpiration: true }).success).toBe(true);
+    expect(moderationStatusSchema.safeParse({ status: "published", clearExpiration: "oui" }).success).toBe(false);
   });
 });

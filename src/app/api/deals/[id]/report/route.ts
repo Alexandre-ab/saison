@@ -18,6 +18,13 @@ export async function POST(
     );
   }
 
+  if (!user.emailVerifiedAt) {
+    return NextResponse.json(
+      { error: "Vérifie ton adresse e-mail depuis ton profil pour signaler une offre." },
+      { status: 403 }
+    );
+  }
+
   const limited = await enforceRateLimit("RL_WRITE", getClientRateLimitKey(request, "report", user.id));
   if (limited) return limited;
 

@@ -18,7 +18,11 @@ export async function PATCH(
   }
 
   const { id } = await context.params;
-  const { status } = parsed.data;
+  const { status, clearExpiration } = parsed.data;
+  const data = {
+    status,
+    ...(status === "published" && clearExpiration ? { expiresAt: null } : {}),
+  };
   const prisma = await getPrisma();
   // Une offre signalée a déjà été publiée : « Clore » ou la republier ne relance pas les alertes
   const newDeal =
@@ -30,13 +34,13 @@ export async function PATCH(
       : null;
   // La décision de l'admin clôt les signalements : sans cela, le prochain masquerait à nouveau l'offre
   const [{ count }] = await prisma.$transaction([
-    prisma.deal.updateMany({ where: { id }, data: { status } }),
+    prisma.deal.updateMany({ where: { id }, data }),
     prisma.report.deleteMany({ where: { dealId: id } }),
   ]);
 
   if (count === 0) {
     return NextResponse.json({ error: "Bon plan introuvable." }, { status: 404 });
   }
-  if (newDeal) after(() => notifyMatchingAlerts([{ ...newDeal, status }], prisma));
+  if (newDeal) after(() => notifyMatchingAlerts([{ ...newDeal, ...data }], prisma));
   return NextResponse.json({ id, status });
 }

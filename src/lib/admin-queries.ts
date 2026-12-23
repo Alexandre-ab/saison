@@ -36,17 +36,19 @@ async function getReportedDeals() {
   const rank = new Map(latest.map((row, index) => [row.dealId, index]));
   const deals = await prisma.deal.findMany({
     where: { id: { in: [...rank.keys()] } },
-    select: { ...moderationDealSelect, status: true, reports: { select: { reason: true } } },
+    select: { ...moderationDealSelect, status: true, expiresAt: true, reports: { select: { reason: true } } },
   });
 
+  const now = new Date();
   return deals
     .sort((a, b) => rank.get(a.id)! - rank.get(b.id)!)
-    .map(({ status, reports, ...deal }) => ({
+    .map(({ status, expiresAt, reports, ...deal }) => ({
       ...deal,
       reports: {
         count: reports.length,
         reasons: formatReportReasons(reports.map((report) => report.reason)),
         hidden: status !== "published",
+        expired: expiresAt !== null && expiresAt <= now,
       },
     }));
 }

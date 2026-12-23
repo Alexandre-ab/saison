@@ -38,9 +38,29 @@ export function getClientIp(request: Request): string | undefined {
   );
 }
 
+/** Regroupe les IPv6 par préfixe /64 : un même abonné dispose de toutes les adresses du sien. */
+export function normalizeIpForRateLimit(ip: string): string {
+  const mappedIpv4 = /^::ffff:(\d+(?:\.\d+){3})$/i.exec(ip)?.[1];
+  if (mappedIpv4) return mappedIpv4;
+
+  const ipv6Url = `http://[${ip}]`;
+  if (!ip.includes(":") || !URL.canParse(ipv6Url)) return ip;
+
+  // `URL` donne la forme canonique : minuscules, sans zéros inutiles, un seul « :: »
+  const [head = "", tail] = new URL(ipv6Url).hostname.slice(1, -1).split("::");
+  const groups = head ? head.split(":") : [];
+  if (tail !== undefined) {
+    const tailGroups = tail ? tail.split(":") : [];
+    while (groups.length + tailGroups.length < 8) groups.push("0");
+    groups.push(...tailGroups);
+  }
+  return `${groups.slice(0, 4).join(":")}::/64`;
+}
+
 /** Clé éphémère : identifiant du membre s'il est connecté, IP sinon. */
 export function getClientRateLimitKey(request: Request, scope: string, userId?: string): string {
-  return userId ? `${scope}:user:${userId}` : `${scope}:ip:${getClientIp(request) ?? "unknown"}`;
+  if (userId) return `${scope}:user:${userId}`;
+  return `${scope}:ip:${normalizeIpForRateLimit(getClientIp(request) ?? "unknown")}`;
 }
 
 /** Vrai si la requête est autorisée. */

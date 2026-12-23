@@ -11,7 +11,7 @@ vi.mock("@/lib/cloudflare", () => ({ getCloudflareEnv: mocks.getCloudflareEnv })
 import { getAdminUser, isAdminEmail, parseAdminEmails } from "./admin";
 import { merchantPatchSchema, merchantProgramSchema } from "./admin-schemas";
 
-const camille = { id: "u1", name: "Camille", email: "Camille@Saison.local" };
+const camille = { id: "u1", name: "Camille", email: "Camille@Saison.local", emailVerifiedAt: new Date() };
 
 describe("parseAdminEmails / isAdminEmail", () => {
   it("découpe, nettoie et met en minuscules", () => {
@@ -43,6 +43,12 @@ describe("getAdminUser", () => {
     mocks.getCloudflareEnv.mockResolvedValue({ ADMIN_EMAILS: "camille@saison.local" });
     vi.stubEnv("ADMIN_EMAILS", "autre@saison.local");
     expect(await getAdminUser()).toEqual(camille);
+  });
+
+  it("refuse une adresse d'admin non vérifiée", async () => {
+    mocks.getCurrentUser.mockResolvedValue({ ...camille, emailVerifiedAt: null });
+    vi.stubEnv("ADMIN_EMAILS", "camille@saison.local");
+    expect(await getAdminUser()).toBeNull();
   });
 
   it("se replie sur process.env et refuse les non-admins", async () => {

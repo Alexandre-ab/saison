@@ -2,9 +2,10 @@ import { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth-helpers";
 import { getPrisma } from "@/lib/prisma";
+import { enforceRateLimit, getClientRateLimitKey } from "@/lib/rate-limit";
 
 export async function POST(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
   const user = await getCurrentUser();
@@ -14,6 +15,9 @@ export async function POST(
       { status: 401 }
     );
   }
+
+  const limited = await enforceRateLimit("RL_WRITE", getClientRateLimitKey(request, "favorite", user.id));
+  if (limited) return limited;
 
   const { id: dealId } = await context.params;
   const prisma = await getPrisma();

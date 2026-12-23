@@ -8,6 +8,7 @@ import {
   checkRateLimit,
   enforceRateLimit,
   getClientRateLimitKey,
+  normalizeIpForRateLimit,
   RATE_LIMITS,
 } from "./rate-limit";
 
@@ -48,6 +49,29 @@ describe("getClientRateLimitKey", () => {
     ).toBe("login:ip:203.0.113.7");
     expect(getClientRateLimitKey(makeRequest(forwarded), "login")).toBe("login:ip:198.51.100.2");
     expect(getClientRateLimitKey(makeRequest(), "login")).toBe("login:ip:unknown");
+  });
+});
+
+describe("normalizeIpForRateLimit", () => {
+  it.each([
+    ["2001:db8:1:2:3:4:5:6", "2001:db8:1:2::/64"],
+    ["2001:0DB8:0001:0002::1", "2001:db8:1:2::/64"],
+    ["2001:db8::1", "2001:db8:0:0::/64"],
+    ["2001:db8:0:0:1::", "2001:db8:0:0::/64"],
+    ["::1", "0:0:0:0::/64"],
+    ["64:ff9b::192.0.2.1", "64:ff9b:0:0::/64"],
+    ["::ffff:203.0.113.7", "203.0.113.7"],
+    ["203.0.113.7", "203.0.113.7"],
+    ["unknown", "unknown"],
+    ["pas:une:ip", "pas:une:ip"],
+  ])("%s → %s", (ip, expected) => {
+    expect(normalizeIpForRateLimit(ip)).toBe(expected);
+  });
+
+  it("donne la même clé à deux adresses d'un même /64, pas à deux /64 différents", () => {
+    const key = (ip: string) => getClientRateLimitKey(makeRequest({ "cf-connecting-ip": ip }), "login");
+    expect(key("2001:db8:1:2::a")).toBe(key("2001:db8:1:2:ffff::b"));
+    expect(key("2001:db8:1:2::a")).not.toBe(key("2001:db8:1:3::a"));
   });
 });
 

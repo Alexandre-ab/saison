@@ -19,6 +19,13 @@ export async function POST(
     );
   }
 
+  if (!user.emailVerifiedAt) {
+    return NextResponse.json(
+      { error: "Vérifie ton adresse e-mail depuis ton profil pour voter." },
+      { status: 403 }
+    );
+  }
+
   const limited = await enforceRateLimit("RL_WRITE", getClientRateLimitKey(request, "vote", user.id));
   if (limited) return limited;
 

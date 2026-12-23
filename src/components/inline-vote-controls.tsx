@@ -71,6 +71,11 @@ export function InlineVoteControls({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ value }),
       });
+      if (res.status === 403) {
+        // Adresse non vérifiée : le profil propose de renvoyer le lien
+        router.push("/profile");
+        return;
+      }
       const data = (await res.json()) as {
         temperature?: number;
         userVote?: VoteValue | null;

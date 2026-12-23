@@ -97,14 +97,14 @@ describe("modèles d'e-mails", () => {
     {
       label: "vérification",
       path: "verify-email",
-      send: (url: string) => sendVerificationEmail({ to: EMAIL.to, name, verifyUrl: url }),
+      send: (url: string) => sendVerificationEmail({ to: EMAIL.to, verifyUrl: url }),
     },
     {
       label: "mot de passe",
       path: "reset-password",
-      send: (url: string) => sendPasswordResetEmail({ to: EMAIL.to, name, resetUrl: url }),
+      send: (url: string) => sendPasswordResetEmail({ to: EMAIL.to, resetUrl: url }),
     },
-  ])("$label : lien présent, HTML échappé, version texte lisible", async ({ path, send }) => {
+  ])("$label : lien présent, HTML échappé, aucun pseudo, version texte lisible", async ({ path, send }) => {
     const url = `https://saison.example/${path}?token=abc&x="><script>`;
     expect(await send(url)).toEqual({ ok: true });
 
@@ -112,11 +112,11 @@ describe("modèles d'e-mails", () => {
     expect(to).toEqual([EMAIL.to]);
     expect(subject).toContain("Saison");
     expect(html).not.toMatch(/<img|<script/);
-    expect(html).toContain("&lt;img src=x onerror=&quot;alert(&#39;1&#39;)&quot;&gt; &amp; Cie");
+    expect(html).toContain("Bonjour,<br>");
     expect(html).toContain(
       `href="https://saison.example/${path}?token=abc&amp;x=&quot;&gt;&lt;script&gt;"`
     );
-    expect(text).toContain(name);
+    expect(text).toMatch(/^Bonjour,\n/);
     expect(text).toContain(url);
     expect(text).toContain("1 heure");
   });
@@ -143,6 +143,7 @@ describe("modèles d'e-mails", () => {
     expect(to).toEqual([EMAIL.to]);
     expect(subject).toBe("2 nouvelles offres pour tes alertes — Saison");
     expect(html).not.toMatch(/<img|<script/);
+    expect(html).toContain("&lt;img src=x onerror=&quot;alert(&#39;1&#39;)&quot;&gt; &amp; Cie");
     for (const content of [html, text]) {
       expect(content).toContain("https://saison.example/deals/d1");
       expect(content).toContain("https://saison.example/deals/d2");

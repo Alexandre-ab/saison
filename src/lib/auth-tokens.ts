@@ -6,6 +6,9 @@ import { sendPasswordResetEmail, sendVerificationEmail, type EmailResult } from 
 
 export const AUTH_TOKEN_TTL_MS = 60 * 60 * 1000;
 
+/** Délai minimal entre deux liens du même usage pour un même membre. */
+export const AUTH_TOKEN_COOLDOWN_MS = 2 * 60 * 1000;
+
 export type AuthTokenPurpose = "verify_email" | "reset_password";
 
 export const INVALID_TOKEN_MESSAGE = "Ce lien est invalide, expiré ou déjà utilisé.";
@@ -35,22 +38,31 @@ export function hashAuthToken(raw: string): string {
   return createHash("sha256").update(raw).digest("hex");
 }
 
-/** Crée un jeton valable 1 h ; les anciens jetons non utilisés du même usage sont révoqués. */
+/**
+ * Crée un jeton valable 1 h ; les anciens jetons non utilisés du même usage sont révoqués.
+ * Moins de 2 min après le précédent, rien n'est créé et l'ancien lien reste valable.
+ */
 export async function issueAuthToken(
   prisma: PrismaClient,
   userId: string,
   purpose: AuthTokenPurpose,
   now: Date = new Date()
-): Promise<{ rawToken: string; expiresAt: Date }> {
+): Promise<{ throttled: true } | { throttled: false; rawToken: string; expiresAt: Date }> {
+  const recent = await prisma.authToken.findFirst({
+    where: { userId, purpose, createdAt: { gt: new Date(now.getTime() - AUTH_TOKEN_COOLDOWN_MS) } },
+    select: { id: true },
+  });
+  if (recent) return { throttled: true };
+
   const rawToken = generateRawAuthToken();
   const expiresAt = new Date(now.getTime() + AUTH_TOKEN_TTL_MS);
 
   await prisma.authToken.deleteMany({ where: { userId, purpose, usedAt: null } });
   await prisma.authToken.create({
-    data: { userId, purpose, tokenHash: hashAuthToken(rawToken), expiresAt },
+    data: { userId, purpose, tokenHash: hashAuthToken(rawToken), expiresAt, createdAt: now },
     select: { id: true },
   });
-  return { rawToken, expiresAt };
+  return { throttled: false, rawToken, expiresAt };
 }
 
 /** Utilise un jeton une seule fois : la condition de l'`UPDATE` départage deux requêtes simultanées. */
@@ -76,16 +88,19 @@ export async function consumeAuthToken(
 /** Émet un jeton et envoie le lien correspondant. Ne lève jamais d'erreur (appelable dans `after`). */
 export async function sendAuthLink(
   prisma: PrismaClient,
-  user: { id: string; name: string; email: string },
+  user: { id: string; email: string },
   purpose: AuthTokenPurpose,
   baseUrl: string
-): Promise<EmailResult> {
+): Promise<EmailResult | { ok: false; throttled: true }> {
   try {
-    const { rawToken } = await issueAuthToken(prisma, user.id, purpose);
-    const recipient = { to: user.email, name: user.name };
+    const token = await issueAuthToken(prisma, user.id, purpose);
+    if (token.throttled) return { ok: false, throttled: true };
+
+    const { rawToken } = token;
+    const to = user.email;
     return purpose === "verify_email"
-      ? await sendVerificationEmail({ ...recipient, verifyUrl: `${baseUrl}/verify-email?token=${rawToken}` })
-      : await sendPasswordResetEmail({ ...recipient, resetUrl: `${baseUrl}/reset-password?token=${rawToken}` });
+      ? await sendVerificationEmail({ to, verifyUrl: `${baseUrl}/verify-email?token=${rawToken}` })
+      : await sendPasswordResetEmail({ to, resetUrl: `${baseUrl}/reset-password?token=${rawToken}` });
   } catch (err) {
     const error = `Lien non créé (${err instanceof Error ? err.name : "erreur inconnue"})`;
     console.error(`[email] ${error}`);

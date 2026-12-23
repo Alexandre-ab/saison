@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { getPrisma } from "@/lib/prisma";
@@ -6,19 +7,34 @@ export interface AuthenticatedUser {
   id: string;
   name: string;
   email: string;
+  emailVerifiedAt: Date | null;
+  sessionVersion: number;
+  /** Tableau JSON brut, à lire avec `parseUserSizes`. */
+  sizes: string;
 }
 
-export async function getCurrentUser(): Promise<AuthenticatedUser | null> {
-  const session = await auth();
-  const user = session?.user;
-  if (!user?.id || !user.email) return null;
+/**
+ * Membre connecté, relu en base (une seule fois par rendu grâce à `cache`). `null` si le compte
+ * n'existe plus ou si la session a été révoquée ; une session sans version compte comme la version 1.
+ */
+export const getCurrentUser = cache(async (): Promise<AuthenticatedUser | null> => {
+  const sessionUser = (await auth())?.user;
+  if (!sessionUser?.id) return null;
 
-  return {
-    id: user.id,
-    name: user.name ?? user.email.split("@")[0] ?? "Membre",
-    email: user.email,
-  };
-}
+  const prisma = await getPrisma();
+  const user = await prisma.user.findUnique({
+    where: { id: sessionUser.id },
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      emailVerifiedAt: true,
+      sessionVersion: true,
+      sizes: true,
+    },
+  });
+  return user && user.sessionVersion === (sessionUser.sessionVersion ?? 1) ? user : null;
+});
 
 export async function requireUserForPage(callbackUrl = "/"): Promise<AuthenticatedUser> {
   const user = await getCurrentUser();
@@ -26,14 +42,4 @@ export async function requireUserForPage(callbackUrl = "/"): Promise<Authenticat
     redirect(`/login?callbackUrl=${encodeURIComponent(callbackUrl)}`);
   }
   return user;
-}
-
-/** Lu en base : la session JWT garde l'état du moment de la connexion. */
-export async function isEmailVerified(userId: string): Promise<boolean> {
-  const prisma = await getPrisma();
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
-    select: { emailVerifiedAt: true },
-  });
-  return Boolean(user?.emailVerifiedAt);
 }

@@ -8,6 +8,7 @@ import {
 import { getCloudflareEnv } from "@/lib/cloudflare";
 import { getSafeExternalUrl } from "@/lib/deals";
 import { getPrisma } from "@/lib/prisma";
+import { checkRateLimit, getClientRateLimitKey } from "@/lib/rate-limit";
 
 export async function GET(
   request: Request,
@@ -65,7 +66,8 @@ export async function GET(
   const reqUrl = new URL(request.url);
   const source = parseClickSource(reqUrl.searchParams.get("src"));
 
-  if (!isLikelyBot(userAgent)) {
+  // Au-delà de la limite, le visiteur est redirigé sans que son clic soit compté
+  if (!isLikelyBot(userAgent) && (await checkRateLimit("RL_WRITE", getClientRateLimitKey(request, "go")))) {
     try {
       await prisma.outboundClick.create({
         data: {

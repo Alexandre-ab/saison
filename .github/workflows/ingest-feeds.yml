@@ -16,12 +16,14 @@ jobs:
   ingest:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # INGEST_SECRET n'est donné qu'aux étapes qui l'utilisent, jamais à `npm ci`
     env:
       SAISON_URL: ${{ secrets.SAISON_URL }}
-      INGEST_SECRET: ${{ secrets.INGEST_SECRET }}
     steps:
       - name: Vérifier la configuration
         id: config
+        env:
+          INGEST_SECRET: ${{ secrets.INGEST_SECRET }}
         run: |
           if [ -z "$SAISON_URL" ] || [ -z "$INGEST_SECRET" ]; then
             echo "::notice::Secrets SAISON_URL / INGEST_SECRET non configurés : synchro ignorée."
@@ -45,11 +47,15 @@ jobs:
 
       - name: Synchroniser les sources actives
         if: steps.config.outputs.ready == 'true'
+        env:
+          INGEST_SECRET: ${{ secrets.INGEST_SECRET }}
         run: npm run feed:ingest -- --all
 
       # Exécuté même si une source a échoué : la fraîcheur du tri n'en dépend pas
       - name: Recalculer le score « Tendances »
         if: ${{ !cancelled() && steps.config.outputs.ready == 'true' }}
+        env:
+          INGEST_SECRET: ${{ secrets.INGEST_SECRET }}
         run: |
           curl --fail-with-body --silent --show-error --max-time 300 \
             -X POST "$SAISON_URL/api/admin/recompute-hot-score" \

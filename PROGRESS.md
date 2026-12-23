@@ -148,6 +148,17 @@
   - **Taille réduite** (`src/lib/image-resize.ts`) : `GET /api/uploads/[filename]?w=480|800` fait redimensionner l'image par Cloudflare (`cf.image`, WebP). **Inactif par défaut** : demande un domaine personnalisé avec « Image Transformations » et `NEXT_PUBLIC_IMAGE_TRANSFORM_ORIGIN` défini au build. Sinon l'original est servi et les pages n'ajoutent pas `?w=`. Cartes, liste et modération demandent 480 px, la fiche 800 px. `next.config.ts` inchangé (`unoptimized: true`) : les images locales fonctionnent comme avant, et `sizes` n'a donc aucun effet sur le poids téléchargé.
   - **Correction** : D1 compte les lignes supprimées en cascade. La suppression d'un commentaire ayant des réponses renvoyait `404` alors qu'elle avait réussi, et la photo d'une offre ayant reçu des votes ou des commentaires n'était pas effacée de R2.
   - Tests : `reputation`, `comment-db`, `feed-image`, `image-resize`, routes d'import et de suppression de commentaire. Parcours vérifié avec `next start` sur une copie de la D1 locale et dans Chrome (320, 375 et 1280 px, clair ; 375 px, sombre). **Copie R2 et redimensionnement testés avec des simulations uniquement, pas encore vérifiés sur la prod.**
+- **Passe 1 — Durcissement sécurité (suite à l'audit)** :
+  - **Schéma** : `User.sessionVersion` (migration `migrations/0014_security_hardening.sql`, appliquée en **local** uniquement).
+  - **Sessions** : `getCurrentUser()` relit le membre en base et refuse un compte supprimé ou une session révoquée. Changer de mot de passe ferme toutes les sessions ouvertes.
+  - **Connexion** : même calcul de mot de passe quand l'e-mail est inconnu. `/admin` exige une adresse vérifiée, en plus de `ADMIN_EMAILS`.
+  - **Comptes démo** : `prisma/d1-seed.sql` ne contient plus de mot de passe utilisable et bloque les comptes déjà créés. `prisma/seed.ts` (`dev.db`) garde `saison123`.
+  - **Votes et signalements** : adresse vérifiée obligatoire (`403` sinon ; depuis le fil, renvoi vers `/profile`).
+  - **Modération** : `clearExpiration` sur `PATCH /api/admin/deals/[id]/status` et bouton « Réactiver » sur les offres signalées et expirées.
+  - **Limites** : IPv6 regroupées par `/64`, favoris limités, 5 offres en attente au plus par membre. `/go/[id]` redirige toujours, mais ne compte plus les clics au-delà de 30 par minute et par IP.
+  - **E-mails** : 2 minutes au moins entre deux liens du même usage ; pseudo retiré des e-mails de vérification et de mot de passe oublié.
+  - **Divers** : corps JSON limités à 256 Ko, authentification avant lecture sur `PATCH /api/admin/feeds/[id]`, `INGEST_SECRET` absent de `npm ci`, délai de 30 s par téléchargement de flux, en-têtes `nosniff`, `Referrer-Policy` et `X-Frame-Options: DENY` (`/go/` garde `no-referrer`).
+  - Tests : `auth-session`, `admin-api`, `security-hardening` (routes, base SQLite temporaire) et compléments. Parcours HTTP vérifié avec `next start` sur une copie de la D1 locale (connexion, vote refusé, changement de mot de passe, ancienne session refusée) et dans `workerd` (en-têtes, « Réactiver », durée de connexion identique avec un e-mail inconnu). **Pas encore vérifié sur la prod, ni dans un navigateur.**
 
 ## Reste à faire (post-V1 / évolutions possibles)
 - Définir `ADMIN_EMAILS` en secret/variable sur Cloudflare Workers pour accéder à `/admin` en prod.
@@ -162,6 +173,9 @@
 - Appliquer `migrations/0011_price_points.sql` sur D1 distant **avant** de déployer l'étape 9 (sinon toutes les fiches échouent et aucun prix n'est relevé).
 - Appliquer `migrations/0012_acquisition.sql` sur D1 distant **avant** de déployer l'étape 10 (sinon la newsletter échoue, ainsi que toute requête qui lit une offre entière).
 - Appliquer `migrations/0013_community.sql` sur D1 distant **avant** de déployer l'étape 11 (sinon toutes les fiches et les commentaires échouent).
+- Appliquer `migrations/0014_security_hardening.sql` sur D1 distant **avant** de déployer la passe 1 (sinon la connexion et toutes les pages des membres connectés échouent).
+- **Urgent : bloquer les comptes démo de la D1 distante** (mot de passe public `saison123`), juste après la migration `0014` : `UPDATE "User" SET "passwordHash" = 'disabled:seed-account-no-login', "sessionVersion" = "sessionVersion" + 1 WHERE "id" IN ('seed_camille', 'seed_alex');`. Modifier le seed ne change pas les comptes déjà créés. Vérifier aussi que `ADMIN_EMAILS` ne contient aucune adresse `@saison.local`.
+- **Avant de déployer la passe 1, activer l'envoi d'e-mails** (ligne plus bas) : sans lui, aucun nouveau membre ne peut vérifier son adresse, donc ni voter ni signaler. L'admin doit aussi avoir vérifié la sienne, sinon il perd l'accès à `/admin`.
 - **Activer la copie des images de flux** : créer le bucket R2 `saison-uploads` et décommenter `r2_buckets` dans `wrangler.jsonc`. Tant que ce n'est pas fait, aucune image n'est copiée.
 - *(Optionnel)* **Images en taille réduite** : relier un domaine personnalisé au Worker, y activer « Image Transformations », puis définir `NEXT_PUBLIC_IMAGE_TRANSFORM_ORIGIN` au build (ex. `https://mon-domaine.fr`). Vérifier alors que `/api/uploads/<fichier>?w=480` renvoie bien du WebP.
 - **Activer Telegram** : créer un bot avec @BotFather, l'ajouter comme administrateur du canal, puis définir `TELEGRAM_BOT_TOKEN` et `TELEGRAM_CHAT_ID` sur le Worker.
@@ -213,14 +227,16 @@
 - Alertes : chaque membre prévenu coûte une requête D1 et un appel à Resend, l'un après l'autre. Le plan gratuit Cloudflare (50 par requête) serait atteint vers 20 à 40 membres pour une même offre ; les suivants ne seraient pas prévenus.
 - Supprimer l'alerte qui vient d'envoyer un e-mail efface aussi la trace du délai d'une heure. Seul le membre concerné peut alors recevoir un e-mail de plus.
 - Un membre est aussi prévenu de ses propres offres si elles correspondent à ses alertes.
-- Changer de mot de passe ne déconnecte pas les sessions déjà ouvertes (JWT sans état). Correctif possible : comparer la date du dernier changement dans le callback `jwt`.
-- Une adresse non vérifiée ne bloque rien : le membre peut publier, voter et commenter.
-- Un même compte peut recevoir jusqu'à 10 e-mails de réinitialisation par minute (limite `RL_AUTH`), et chaque demande annule le lien précédent. Un délai minimal entre deux envois serait plus sûr.
+- Une adresse non vérifiée ne bloque ni la publication (soumise à validation) ni les commentaires.
+- Le délai de 2 minutes entre deux liens et le plafond de 5 offres en attente sont vérifiés avant l'écriture, sans verrou : des requêtes simultanées peuvent les dépasser, dans la limite de `RL_AUTH` et `RL_WRITE`.
+- Si l'envoi d'un lien échoue, le membre doit aussi attendre 2 minutes avant de réessayer.
+- Un flux qui met plus de 30 s à se télécharger est abandonné (100 Mo demandent environ 27 Mbit/s).
+- Chaque requête d'un membre connecté coûte une lecture D1 de plus (deux sur les routes admin).
 - Les jetons expirés ou utilisés restent en base (sans donnée exploitable) ; aucun nettoyage automatique.
 - Le prix le plus bas sur 30 jours est déclaré par le membre, sans contrôle : une valeur supérieure au prix initial est acceptée et gonfle la remise affichée. À surveiller en modération ; correctif possible : la refuser dans `createDealSchema`.
 - Les flux importés ne renseignent pas `lowestPrice30dCents` : leur remise reste calculée sur le prix annoncé par le marchand.
 - Sur D1, si la mise à jour de l'offre échoue juste après l'écriture du vote (panne, délai dépassé), le vote reste enregistré sans que la température change. Une vraie atomicité demanderait `env.DB.batch()`.
-- 3 comptes suffisent à marquer une offre comme expirée, et `/admin` ne permet pas de rétablir la date : « Clore » efface les signalements mais l'offre reste expirée.
+- 3 comptes vérifiés suffisent à marquer une offre comme expirée. « Réactiver » dans `/admin` retire la date d'expiration, sans rétablir celle d'origine ; une fois l'offre close, le bouton n'est plus proposé.
 - « Ma taille » masque les accessoires (« Taille unique ») si le membre n'a pas coché cette taille ; l'état vide propose « Voir toutes les tailles ».
 - `robots.txt` bloque `/api/`, donc aussi les photos envoyées par les membres (`/api/uploads/…`) : Google Images ne les indexera pas et certains réseaux sociaux peuvent ne pas afficher l'aperçu. Correctif possible : `allow: ["/", "/api/uploads/"]`.
 - Une offre introuvable ou non publiée répond `200` et non `404` (`loading.tsx` envoie le statut avant `notFound()`) ; le `noindex` évite son indexation.
